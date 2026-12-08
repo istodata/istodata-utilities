@@ -20,6 +20,7 @@
 [data-notice_id="send_app_promotion"],
 [data-notice_id="agent_ready_promotion"],
 [data-dismissible="pro_release_notice"],
+[data-dismissible="wc_pro_notice"],
 
 /* ===============================
    Rank Math
@@ -127,6 +128,7 @@ label[for="wpcode-metabox-snippets-hide"],
 /* ===============================
    EWWW
 ================================= */
+#ewww-image-optimizer-warning-exec,
 #ewww-image-optimizer-review,
 
 /* ===============================

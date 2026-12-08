@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.24.7 - 2026-12-08
+
+- Improve: Hide the EWWW Image Optimizer exec warning in WordPress admin.
+- Improve: Hide the WooCommerce Pro notice in WordPress admin.
+
 ## 2.24.6 - 2026-11-27
 
 - Improve: Hide the Elementor Agent Ready promotion and Pro release notice in WordPress admin.
