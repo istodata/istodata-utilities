@@ -1,0 +1,44 @@
+<?php
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+function iu_wp_rocket_page_cache_disabled($settings) {
+    return !empty($settings['optimizations']['disable_wp_rocket_page_cache']);
+}
+
+// Read the current site's saved value even if another plugin switches sites.
+add_filter('do_rocket_generate_caching_files', function ($generate) {
+    return iu_wp_rocket_page_cache_disabled(get_option('istodata_utilities_settings', array()))
+        ? false
+        : $generate;
+});
+
+function iu_maybe_clean_wp_rocket_page_cache($old_settings, $new_settings) {
+    if (iu_wp_rocket_page_cache_disabled($old_settings) || !iu_wp_rocket_page_cache_disabled($new_settings)) {
+        return;
+    }
+
+    $site_id = get_current_blog_id();
+    $clean_cache = static function () use ($site_id) {
+        if (get_current_blog_id() === $site_id
+            && iu_wp_rocket_page_cache_disabled(get_option('istodata_utilities_settings', array()))
+            && function_exists('rocket_clean_domain')
+        ) {
+            rocket_clean_domain();
+        }
+    };
+
+    // WP Rocket defines the purge function before loading its dependencies.
+    if (did_action('wp_rocket_loaded')) {
+        $clean_cache();
+    } else {
+        add_action('wp_rocket_loaded', $clean_cache);
+    }
+}
+
+add_action('update_option_istodata_utilities_settings', 'iu_maybe_clean_wp_rocket_page_cache', 10, 2);
+add_action('add_option_istodata_utilities_settings', function ($option, $settings) {
+    iu_maybe_clean_wp_rocket_page_cache(array(), $settings);
+}, 10, 2);

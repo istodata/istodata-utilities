@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 2.24.7
+Version: 2.24.8
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,13 +11,15 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '2.24.7');
+define('IU_PLUGIN_VERSION', '2.24.8');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
 // Register per-row compatibility information; WordPress owns update decisions.
 require_once IU_PLUGIN_PATH . 'includes/elementor-update-guard.php';
 IU_Elementor_Update_Guard::boot();
+
+require_once IU_PLUGIN_PATH . 'includes/wp-rocket-page-cache.php';
 
 // Reusable helpers for Elementor-related setting keys
     if (!function_exists('iu_elem_opt_keys')) {
@@ -1165,6 +1167,14 @@ function iu_settings_page() {
                             <label><input type="checkbox" name="istodata_utilities_settings[optimizations][remove_cookiebanner]" value="1" 
                                          <?php checked(isset($settings['optimizations']['remove_cookiebanner']) ? $settings['optimizations']['remove_cookiebanner'] : false); ?> />
                                    Αφαίρεση Cookiebanner Metabox</label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <label><input type="checkbox" name="istodata_utilities_settings[optimizations][disable_wp_rocket_page_cache]" value="1"
+                                         <?php checked(iu_wp_rocket_page_cache_disabled($settings)); ?> />
+                                   Απενεργοποίηση page cache του WP Rocket</label>
+                            <p class="description">Οι υπόλοιπες βελτιστοποιήσεις του WP Rocket παραμένουν διαθέσιμες.</p>
                         </td>
                     </tr>
                     <?php if ( defined('WP_ROCKET_VERSION') ) : ?>

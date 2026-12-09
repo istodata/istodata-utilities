@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.24.8 - 2026-12-09
+
+- New: Add a per-site option in Optimizations to disable WP Rocket page caching while keeping its other optimizations available.
+
 ## 2.24.7 - 2026-12-08
 
 - Improve: Hide the EWWW Image Optimizer exec warning in WordPress admin.

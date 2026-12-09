@@ -1,0 +1,89 @@
+<?php
+
+define('ABSPATH', __DIR__);
+$site = 1;
+$options = array(1 => array('optimizations' => array('remove_wp_rocket_options' => '1')));
+$hooks = array();
+$rocket_loaded = false;
+$purges = array();
+
+function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) {
+    $GLOBALS['hooks'][$hook][] = array($callback, $accepted_args);
+}
+
+function add_action($hook, $callback, $priority = 10, $accepted_args = 1) {
+    add_filter($hook, $callback, $priority, $accepted_args);
+}
+
+function run_action($hook, ...$args) {
+    foreach ($GLOBALS['hooks'][$hook] ?? array() as list($callback, $accepted_args)) {
+        $callback(...array_slice($args, 0, $accepted_args));
+    }
+}
+
+function get_current_blog_id() {
+    return $GLOBALS['site'];
+}
+
+function get_option($name, $default) {
+    return $GLOBALS['options'][get_current_blog_id()] ?? $default;
+}
+
+function did_action($hook) {
+    return (int) $GLOBALS['rocket_loaded'];
+}
+
+function rocket_clean_domain() {
+    $GLOBALS['purges'][] = get_current_blog_id();
+}
+
+function save_settings($settings) {
+    $site = get_current_blog_id();
+    $previous = $GLOBALS['options'][$site] ?? null;
+    $GLOBALS['options'][$site] = $settings;
+    if ($previous === null) {
+        run_action('add_option_istodata_utilities_settings', 'istodata_utilities_settings', $settings);
+    } elseif ($previous !== $settings) {
+        run_action('update_option_istodata_utilities_settings', $previous, $settings, 'istodata_utilities_settings');
+    }
+}
+
+function generate_cache() {
+    $generate = true;
+    foreach ($GLOBALS['hooks']['do_rocket_generate_caching_files'] as list($callback)) {
+        $generate = $callback($generate);
+    }
+    return $generate;
+}
+
+function check($condition, $message) {
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+require __DIR__ . '/../includes/wp-rocket-page-cache.php';
+
+$enabled = array('optimizations' => array('disable_wp_rocket_page_cache' => '1'));
+check(generate_cache(), 'Legacy settings must default to OFF.');
+save_settings($enabled);
+check(!generate_cache() && !$purges, 'Arm the filter before Rocket loads and wait for its purge API.');
+$rocket_loaded = true;
+run_action('wp_rocket_loaded');
+check($purges === array(1), 'Purge once when Rocket becomes ready in the transition request.');
+save_settings($enabled + array('dashboard' => array('hide_news' => '1')));
+check($purges === array(1), 'Unrelated saves must not purge.');
+
+$site = 2;
+check(generate_cache(), 'An opted-in site must not affect another site.');
+save_settings($enabled);
+check(!generate_cache() && $purges === array(1, 2), 'First settings insert must purge once.');
+$site = 1;
+save_settings(array());
+check(generate_cache() && $purges === array(1, 2), 'Turning OFF must restore the default without a purge.');
+add_filter('do_rocket_generate_caching_files', static function () { return false; });
+check(!generate_cache(), 'The official helper can still disable caching while Kit is OFF.');
+save_settings($enabled);
+check(!generate_cache() && $purges === array(1, 2, 1), 'Both filters can coexist during handoff.');
+
+echo "WP Rocket page cache checks passed.\n";
