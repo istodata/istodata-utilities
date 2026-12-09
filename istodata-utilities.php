@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 2.24.9
+Version: 2.24.10
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '2.24.9');
+define('IU_PLUGIN_VERSION', '2.24.10');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -20,6 +20,7 @@ require_once IU_PLUGIN_PATH . 'includes/elementor-update-guard.php';
 IU_Elementor_Update_Guard::boot();
 
 require_once IU_PLUGIN_PATH . 'includes/wp-rocket-page-cache.php';
+require_once IU_PLUGIN_PATH . 'includes/litespeed-admin-notices.php';
 
 // Reusable helpers for Elementor-related setting keys
     if (!function_exists('iu_elem_opt_keys')) {

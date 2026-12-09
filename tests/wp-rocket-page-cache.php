@@ -6,6 +6,7 @@ $options = array(1 => array('optimizations' => array('remove_wp_rocket_options' 
 $hooks = array();
 $rocket_loaded = false;
 $purges = array();
+$notice_scripts = array();
 
 function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) {
     $GLOBALS['hooks'][$hook][] = array($callback, $accepted_args);
@@ -35,6 +36,10 @@ function did_action($hook) {
 
 function rocket_clean_domain() {
     $GLOBALS['purges'][] = get_current_blog_id();
+}
+
+function wp_print_inline_script_tag($script) {
+    $GLOBALS['notice_scripts'][] = $script;
 }
 
 function save_settings($settings) {
@@ -91,12 +96,21 @@ $lite_speed = 'litespeed-cache/litespeed-cache.php';
 $other_plugin = 'other-cache/other-cache.php';
 $conflicts = array('litespeed' => $lite_speed, 'other' => $other_plugin);
 check($filter_notice($conflicts) === $conflicts, 'Keep the notice list when LiteSpeed is absent.');
+define('WP_ROCKET_VERSION', '3.24.2');
+run_action('admin_footer');
+check(!$notice_scripts, 'Do not print the notice filter when LiteSpeed is absent.');
 define('LSCWP_V', '7.9.4');
 check($filter_notice($conflicts) === $conflicts, 'Keep the notice list when LiteSpeed page caching is off.');
+run_action('admin_footer');
+check(!$notice_scripts, 'Do not filter the LiteSpeed notice without LiteSpeed page caching.');
 define('LITESPEED_ON', true);
 check($filter_notice($conflicts) === array('other' => $other_plugin), 'Remove only LiteSpeed and preserve other conflict keys.');
 check($filter_notice(array($lite_speed)) === array(), 'Remove the notice when LiteSpeed is the only listed plugin.');
+run_action('admin_footer');
+check(count($notice_scripts) === 1, 'Print the LiteSpeed notice filter when the caches are split.');
 $site = 3;
 check($filter_notice($conflicts) === $conflicts, 'Keep the notice list on a site that has not opted in.');
+run_action('admin_footer');
+check(count($notice_scripts) === 1, 'Keep the LiteSpeed notice on a site that has not opted in.');
 
 echo "WP Rocket page cache checks passed.\n";

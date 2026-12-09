@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.24.10 - 2026-12-09
+
+- Fix: Hide WP Rocket from LiteSpeed Cache's admin conflict notice when the Kit disables WP Rocket page caching and LiteSpeed page caching is active.
+- Fix: Hide LiteSpeed Cache's dismissible QUIC.cloud setup banner in WordPress admin while preserving inline setup guidance.
+
 ## 2.24.9 - 2026-12-09
 
 - Fix: Remove LiteSpeed Cache from WP Rocket's admin deactivation notice when LiteSpeed page caching is active and the Kit disables WP Rocket page caching.
