@@ -67,15 +67,19 @@ claims that a particular implementation or Elementor version has passed QA.
   superseded; keep technical evidence separate. Do not treat staging approval
   as authorization for production installation or a release.
 
-## Metrica Staging Authorization
+## Exclusive Development and Test Environment
 
-- On 2026-10-15, the user gave standing approval for work on metrica staging
-  (`manqbfzxjy`, `https://wordpress-218158-6702910.cloudwaysapps.com`) and
-  confirmed that its daily Cloudways backups cover this staging work.
-- Do not request the same staging approval again. Verify the target before
-  changes, preserve unrelated work and use scoped snapshots/rollback for tests.
-- This authorization does not cover production, commits/pushes, version bumps,
-  tags or releases. Those retain their separate authorization requirements.
+- On 2026-11-11, the user designated the lightweight Cloudways WordPress
+  installation `https://wordpress-499644-6779430.cloudwaysapps.com/`
+  (application ID `6779430`, application `veygzmbths`, server `499644`,
+  Cloud 2) as the only site for plugin development and testing. Verify the
+  target and its current state before changes; use scoped fixtures and clean
+  up only test-owned data and files. Protect credentials and licensed code.
+- The earlier standing approval for testing on metrica staging
+  (`manqbfzxjy`, server `218158`) is superseded for testing. Do not use
+  metrica or any other site for tests unless the user gives a new instruction.
+- This test-environment authorization does not cover production, commits,
+  pushes, version bumps, tags or releases; their separate rules still apply.
 
 ## Changelog
 
@@ -173,7 +177,8 @@ Do not add hardcoded GitHub personal access tokens to the distributed plugin. Pu
 - The daily compatibility monitor is read-only. It must not change the registry, install/update/purge, commit/push, bump versions or create a release. Notify only on actionable compatibility evidence or a required user decision.
 
 - Run `php -l istodata-utilities.php` when PHP is available.
-- If PHP is not available in PATH, say so explicitly.
+- If PHP is missing from PATH, look for a usable local PHP installation and use its full path.
+- If no usable PHP installation can be found, report that the PHP checks could not be run.
 - Check the final changed files and report unrelated pre-existing working tree changes without modifying them.
 
 ## Compatibility Product Decision — 2026-10-26
@@ -191,3 +196,10 @@ Do not add hardcoded GitHub personal access tokens to the distributed plugin. Pu
 - If the relevant code and dependencies are demonstrably unchanged, use focused local checks and the existing acceptance evidence; do not repeat staging or broad browser matrices by default. State precisely what was and was not tested.
 - If relevant behavior changed or evidence is insufficient, test only the affected paths, locally first and on staging when necessary. Reserve broad matrices for major architectural changes or concrete problems.
 - The 2026-11-10 user decision supersedes prior exact-patch and per-patch release requirements. Preserve old accepted pairs and core-only paths, use explicit bounded stable patch ranges, capability guards and feature-specific known-bad exclusions. Test affected behavior when evidence or relevant changes warrant it; staging/editor testing is not mandatory for each patch. Explain policy allowance versus actual evidence, preserve privacy and cache safeguards, and use a corrective release for confirmed incompatibilities.
+
+### Compatibility Work Chats
+
+- Keep the daily monitor in its existing chat. An ordinary stable patch within the declared range, with no relevant finding, needs only the read-only review.
+- When a relevant upstream change, credible regression report, or version outside the declared range warrants follow-up, start one new work chat for that compatibility task. Group Core and Pro when they require a shared investigation. Check for an active chat covering the same finding and versions before creating one.
+- Hand off the exact versions, primary evidence, affected Kit features and focused checks. Continue investigation, any required fix and validation, and any authorized release in that same work chat. The monitor reviews the evidence and coordinates the existing release approval process.
+- Use one work agent by default. Use subagents only when independent checks can run in parallel and the expected benefit justifies the additional cost.
