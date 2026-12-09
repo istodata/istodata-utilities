@@ -86,4 +86,17 @@ check(!generate_cache(), 'The official helper can still disable caching while Ki
 save_settings($enabled);
 check(!generate_cache() && $purges === array(1, 2, 1), 'Both filters can coexist during handoff.');
 
+$filter_notice = $hooks['rocket_plugins_to_deactivate'][0][0];
+$lite_speed = 'litespeed-cache/litespeed-cache.php';
+$other_plugin = 'other-cache/other-cache.php';
+$conflicts = array('litespeed' => $lite_speed, 'other' => $other_plugin);
+check($filter_notice($conflicts) === $conflicts, 'Keep the notice list when LiteSpeed is absent.');
+define('LSCWP_V', '7.9.4');
+check($filter_notice($conflicts) === $conflicts, 'Keep the notice list when LiteSpeed page caching is off.');
+define('LITESPEED_ON', true);
+check($filter_notice($conflicts) === array('other' => $other_plugin), 'Remove only LiteSpeed and preserve other conflict keys.');
+check($filter_notice(array($lite_speed)) === array(), 'Remove the notice when LiteSpeed is the only listed plugin.');
+$site = 3;
+check($filter_notice($conflicts) === $conflicts, 'Keep the notice list on a site that has not opted in.');
+
 echo "WP Rocket page cache checks passed.\n";

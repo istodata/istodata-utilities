@@ -15,6 +15,17 @@ add_filter('do_rocket_generate_caching_files', function ($generate) {
         : $generate;
 });
 
+// WP Rocket builds the admin notice and its Deactivate links from this list.
+add_filter('rocket_plugins_to_deactivate', function ($plugins) {
+    if (!defined('LSCWP_V') || !defined('LITESPEED_ON') || !LITESPEED_ON
+        || !iu_wp_rocket_page_cache_disabled(get_option('istodata_utilities_settings', array()))
+    ) {
+        return $plugins;
+    }
+
+    return array_diff($plugins, array('litespeed-cache/litespeed-cache.php'));
+}, PHP_INT_MAX);
+
 function iu_maybe_clean_wp_rocket_page_cache($old_settings, $new_settings) {
     if (iu_wp_rocket_page_cache_disabled($old_settings) || !iu_wp_rocket_page_cache_disabled($new_settings)) {
         return;

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.24.9 - 2026-12-09
+
+- Fix: Remove LiteSpeed Cache from WP Rocket's admin deactivation notice when LiteSpeed page caching is active and the Kit disables WP Rocket page caching.
+
 ## 2.24.8 - 2026-12-09
 
 - New: Add a per-site option in Optimizations to disable WP Rocket page caching while keeping its other optimizations available.
