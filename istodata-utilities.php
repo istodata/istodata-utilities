@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 2.24.10
+Version: 2.24.11
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '2.24.10');
+define('IU_PLUGIN_VERSION', '2.24.11');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -20,6 +20,7 @@ require_once IU_PLUGIN_PATH . 'includes/elementor-update-guard.php';
 IU_Elementor_Update_Guard::boot();
 
 require_once IU_PLUGIN_PATH . 'includes/wp-rocket-page-cache.php';
+require_once IU_PLUGIN_PATH . 'includes/ewww-picture-webp.php';
 require_once IU_PLUGIN_PATH . 'includes/litespeed-admin-notices.php';
 
 // Reusable helpers for Elementor-related setting keys
@@ -315,6 +316,7 @@ function iu_activate() {
             'remove_quadlayers_news' => false
         ),
         'optimizations' => array(
+            'ewww_picture_webp_wp_rocket_lazyload' => false,
             'disable_emojis' => false,
             'disable_gutenberg' => false,
             'disable_comments' => false,
@@ -1176,6 +1178,14 @@ function iu_settings_page() {
                                          <?php checked(iu_wp_rocket_page_cache_disabled($settings)); ?> />
                                    Απενεργοποίηση page cache του WP Rocket</label>
                             <p class="description">Οι υπόλοιπες βελτιστοποιήσεις του WP Rocket παραμένουν διαθέσιμες.</p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <label><input type="checkbox" name="istodata_utilities_settings[optimizations][ewww_picture_webp_wp_rocket_lazyload]" value="1"
+                                         <?php checked(!empty($settings['optimizations']['ewww_picture_webp_wp_rocket_lazyload'])); ?> />
+                                   Συμβατότητα EWWW Picture WebP με WP Rocket LazyLoad</label>
+                            <p class="description">Δημιουργεί το Picture WebP πριν από το lazy loading, όταν είναι ενεργά και τα δύο. Καθαρίστε την page cache μετά την αλλαγή. Αν χρησιμοποιείτε το αντίστοιχο snippet στο WPCode, απενεργοποιήστε το κατά τη μετάβαση.</p>
                         </td>
                     </tr>
                     <?php if ( defined('WP_ROCKET_VERSION') ) : ?>

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.24.11 - 2026-12-11
+
+- New: Add an off-by-default per-site option that makes EWWW Picture WebP run before WP Rocket image LazyLoad when both features are active.
+
 ## 2.24.10 - 2026-12-09
 
 - Fix: Hide WP Rocket from LiteSpeed Cache's admin conflict notice when the Kit disables WP Rocket page caching and LiteSpeed page caching is active.
