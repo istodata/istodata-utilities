@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.24.12 - 2026-12-11
+
+- New: Add a Dashboard option to hide the FluentSMTP Reports widget for all users on the site dashboard.
+- Tweak: Remove the WPCode migration instruction from the EWWW Picture WebP and WP Rocket LazyLoad setting.
+
 ## 2.24.11 - 2026-12-11
 
 - New: Add an off-by-default per-site option that makes EWWW Picture WebP run before WP Rocket image LazyLoad when both features are active.

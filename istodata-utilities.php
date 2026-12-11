@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 2.24.11
+Version: 2.24.12
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '2.24.11');
+define('IU_PLUGIN_VERSION', '2.24.12');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -293,6 +293,7 @@ function iu_activate() {
             'remove_elementor_overview' => false,
             'remove_elementor_accessibility' => false,
             'remove_elementor_manage_dashboard' => true,
+            'remove_fluentsmtp_reports' => false,
             'remove_qode_news' => false,
             'remove_avada_news' => false,
             'remove_woodmart_overview' => false,
@@ -1031,6 +1032,13 @@ function iu_settings_page() {
                     </tr>
                     <tr>
                         <td>
+                            <label><input type="checkbox" name="istodata_utilities_settings[dashboard][remove_fluentsmtp_reports]" value="1"
+                                         <?php checked(!empty($settings['dashboard']['remove_fluentsmtp_reports'])); ?> />
+                                   FluentSMTP Reports</label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
                             <label><input type="checkbox" name="istodata_utilities_settings[dashboard][remove_webappick_news]" value="1" 
                                          <?php checked(isset($settings['dashboard']['remove_webappick_news']) ? $settings['dashboard']['remove_webappick_news'] : false); ?> />
                                    Latest News from WebAppick Blog</label>
@@ -1185,7 +1193,7 @@ function iu_settings_page() {
                             <label><input type="checkbox" name="istodata_utilities_settings[optimizations][ewww_picture_webp_wp_rocket_lazyload]" value="1"
                                          <?php checked(!empty($settings['optimizations']['ewww_picture_webp_wp_rocket_lazyload'])); ?> />
                                    Συμβατότητα EWWW Picture WebP με WP Rocket LazyLoad</label>
-                            <p class="description">Δημιουργεί το Picture WebP πριν από το lazy loading, όταν είναι ενεργά και τα δύο. Καθαρίστε την page cache μετά την αλλαγή. Αν χρησιμοποιείτε το αντίστοιχο snippet στο WPCode, απενεργοποιήστε το κατά τη μετάβαση.</p>
+                            <p class="description">Δημιουργεί το Picture WebP πριν από το lazy loading, όταν είναι ενεργά και τα δύο. Καθαρίστε την page cache μετά την αλλαγή.</p>
                         </td>
                     </tr>
                     <?php if ( defined('WP_ROCKET_VERSION') ) : ?>
@@ -3231,6 +3239,12 @@ add_action('wp_dashboard_setup', 'iu_dashboard_cleanup', 999);
 function iu_dashboard_cleanup() {
     $settings = get_option('istodata_utilities_settings', array());
     $dashboard = isset($settings['dashboard']) ? $settings['dashboard'] : array();
+
+    if (!empty($dashboard['remove_fluentsmtp_reports'])) {
+        foreach (array('normal', 'side', 'column3', 'column4') as $context) {
+            remove_meta_box('fluentsmtp_reports_widget', 'dashboard', $context);
+        }
+    }
     
     if (!empty($dashboard['remove_welcome'])) {
         remove_action('welcome_panel', 'wp_welcome_panel');
