@@ -84,11 +84,6 @@
 #metform-unsupported-metform-pro-version,
 
 /* ===============================
-   Pixelwars
-================================= */
-#pixelwars_core__add_dashboard_widget,
-
-/* ===============================
    WPCode
 ================================= */
 #wpcode-notice-global-suggest_plugins,
@@ -278,4 +273,70 @@ div.fs-notice.promotion,
 }
 #iu_storage_widget td, #iu_storage_widget th {
     padding: 5px 10px;
+}
+
+.iu-widget-table {
+    table-layout: fixed;
+    max-width: 880px;
+    margin: 16px 0 10px;
+}
+.iu-widget-table th,
+.iu-widget-table td {
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+.iu-widget-table th:not(:first-child),
+.iu-widget-table td {
+    width: 25%;
+    text-align: center;
+}
+.iu-widget-switch {
+    display: inline-block;
+    position: relative;
+    vertical-align: middle;
+}
+.iu-widget-switch input[type="checkbox"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.iu-widget-switch span {
+    display: block;
+    padding: 3px;
+    width: 38px;
+    border-radius: 14px;
+    background: #646970;
+    pointer-events: none;
+}
+.iu-widget-switch span::before {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+}
+.iu-widget-switch input:checked + span {
+    background: var(--wp-admin-theme-color, #2271b1);
+}
+.iu-widget-switch input:checked + span::before {
+    transform: translateX(20px);
+}
+.iu-widget-switch input:focus-visible + span {
+    outline: 2px solid #1d2327;
+    outline-offset: 3px;
+}
+.iu-widget-switch input:disabled {
+    cursor: not-allowed;
+}
+.iu-widget-switch input:disabled + span {
+    opacity: .5;
+}
+@media (forced-colors: active) {
+    .iu-widget-switch span { display: none; }
+    .iu-widget-switch input[type="checkbox"] { position: static; opacity: 1; width: 20px; height: 20px; }
 }

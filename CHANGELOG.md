@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.24.14 - 2026-12-12
+
+- New: Discover dashboard widgets automatically and control their visibility separately for ISTODATA administrators and other users. Refresh the list directly below the switches.
+- Improve: Carry over existing widget exclusions and remember preferences when plugins are disabled. Only ISTODATA administrators can change their own column or the Redis Cache and FluentSMTP Reports controls.
+
 ## 2.24.13 - 2026-12-12
 
 - Fix: Hide the Elements Cache purge shortcut and Tools page when Advanced Elements Cache is disabled.

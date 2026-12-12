@@ -69,12 +69,13 @@ claims that a particular implementation or Elementor version has passed QA.
 
 ## Exclusive Development and Test Environment
 
-- On 2026-11-11, the user designated the lightweight Cloudways WordPress
-  installation `https://wordpress-499644-6779430.cloudwaysapps.com/`
-  (application ID `6779430`, application `veygzmbths`, server `499644`,
-  Cloud 2) as the only site for plugin development and testing. Verify the
-  target and its current state before changes; use scoped fixtures and clean
-  up only test-owned data and files. Protect credentials and licensed code.
+- As of 2026-12-12, use only `https://dev.istodata.com/` on the MyIP
+  reseller server for plugin development and testing. This replaces the
+  former Cloudways installation. Verify the target and its current state
+  before changes. Use scoped fixtures and clean up only test-owned data
+  and files. Protect credentials and licensed code.
+- On `dev.istodata.com`, open the Elementor editor whenever needed for
+  the task without asking for prior approval.
 - The earlier standing approval for testing on metrica staging
   (`manqbfzxjy`, server `218158`) is superseded for testing. Do not use
   metrica or any other site for tests unless the user gives a new instruction.
