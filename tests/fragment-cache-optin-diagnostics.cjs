@@ -31,6 +31,7 @@ await page.screenshot({path:'docs/fragment-cache-optin-diagnostics.png'});
 fs.writeFileSync('docs/fragment-cache-optin-diagnostics-ui.json',JSON.stringify({message,report:report.valid.json.data,invalid_nonce_status:403,native_button:true,no_save:true},null,2)+'\n');
 const anon=await browser.newContext();let denied=await anon.request.post(BASE+'/wp-admin/admin-ajax.php',{form:{action:'iu_fragment_diagnostics',document_id:'30',element_id:'417d1ae'}});assert(!((await denied.text()).includes('Αποθηκευμένη επιλογή')));await anon.close();
 await page.goto(BASE+'/wp-admin/tools.php?page=iu-elementor-fragments',{waitUntil:'domcontentloaded',timeout:90000});
+await page.getByText('Χειροκίνητος έλεγχος με IDs',{exact:true}).click();
 await page.locator('input[type=number][name=document_id]').fill('30');await page.locator('input[type=text][name=element_id]').fill('417d1ae');
 await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.getByRole('button',{name:'Έλεγχος κατάστασης',exact:true}).click()]);
 assert((await page.locator('p[role=status]').innerText()).includes('Αποθηκευμένη επιλογή'));

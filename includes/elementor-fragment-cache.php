@@ -51,6 +51,7 @@ final class IU_Elementor_Fragment_Cache {
             add_action($hook, array(__CLASS__, 'invalidate'), 10, 0);
         }
         add_action('before_delete_post', array(__CLASS__, 'menu_item_deleted'), 10, 2);
+        add_action('wp_scheduled_delete', array(__CLASS__, 'cleanup_index'));
         add_action('admin_menu', array(__CLASS__, 'admin_menu'));
         add_action('admin_post_iu_fragment_purge', array(__CLASS__, 'purge'));
         add_action('admin_bar_menu', array(__CLASS__, 'admin_bar'), 100);
@@ -943,7 +944,7 @@ final class IU_Elementor_Fragment_Cache {
                 $entry['displayed'] = array_values(array_diff(self::displayed(), $start['displayed']));
             }
             if (set_transient($start['build']['key'], $entry, $start['build']['ttl'] + self::STALE_GRACE)) {
-                self::index($start['build']);
+                self::index($start['build']['key'], $entry);
             } else {
                 $reason = 'store-failed';
             }
@@ -953,10 +954,57 @@ final class IU_Elementor_Fragment_Cache {
         echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     }
 
-    private static function index($build) {
+    private static function index($key, $entry) {
         add_option(self::EPOCH, '0', '', false);
-        $name = self::INDEX_PREFIX . md5($build['document_id'] . ':' . $build['element_id']);
-        add_option($name, array($build['document_id'], $build['element_id']), '', false);
+        // A separate row per variant and expiry avoids racing other writers or a cleanup pass.
+        $name = self::INDEX_PREFIX . $entry['fresh_until'] . '_' . $key;
+        add_option($name, json_encode($entry['generation']), '', false);
+    }
+
+    private static function new_epoch() {
+        return time() . ':' . wp_generate_uuid4();
+    }
+
+    /** Daily WordPress maintenance. Never remove an element fence in the same site generation. */
+    public static function cleanup_index() {
+        global $wpdb;
+        $site = (string) get_option(self::EPOCH, '0');
+        $rotated = preg_match('/^([0-9]+):/', $site, $match) ? (int) $match[1] : 0;
+        $now = time();
+        $in_use = array();
+        foreach (array(self::INDEX_PREFIX, 'iu_frag_lock_', 'iu_fragment_epoch_') as $prefix) {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s",
+                $wpdb->esc_like($prefix) . '%'
+            ));
+            foreach ((array) $rows as $row) {
+                $suffix = substr($row->option_name, strlen($prefix));
+                $value = $row->option_value;
+                $is_hash = preg_match('/^[a-f0-9]{32}$/D', $suffix);
+                if ($prefix === self::INDEX_PREFIX) {
+                    // Legacy rows only stored IDs. Their transient keys cannot be reconstructed.
+                    $remove = $is_hash;
+                    if (preg_match('/^([0-9]+)_iu_frag_[a-f0-9]{64}$/D', $suffix, $match)) {
+                        $remove = (int) $match[1] <= $now;
+                        $generation = json_decode($value, true);
+                        // A rebuild after site invalidation may still use the previous element fence.
+                        if (!$remove && ($generation['site'] ?? null) === $site && isset($generation['document_id'], $generation['element_id'])) {
+                            $in_use[md5($generation['document_id'] . ':' . $generation['element_id'])] = true;
+                        }
+                    }
+                } elseif ($prefix === 'iu_frag_lock_') {
+                    $remove = $is_hash && preg_match('/^([0-9]+):/', $value, $match) && (int) $match[1] <= $now - 120;
+                } else {
+                    // Old UUID-only fences predate the first timestamped site rotation.
+                    $remove = $is_hash && !isset($in_use[$suffix]) && $rotated && preg_match('/^(?:([0-9]+):)?[a-f0-9-]{36}$/D', $value, $match)
+                        && (int) ($match[1] ?? 0) < $rotated;
+                }
+                if ($remove && $wpdb->delete($wpdb->options, array('option_name' => $row->option_name,
+                    'option_value' => $value), array('%s', '%s'))) {
+                    wp_cache_delete($row->option_name, 'options');
+                }
+            }
+        }
     }
 
     public static function meta_changed($meta_id, $object_id, $meta_key, $meta_value) {
@@ -974,24 +1022,27 @@ final class IU_Elementor_Fragment_Cache {
     public static function invalidate() {
         // Default-off sites do not acquire an epoch until their first stored fragment.
         if (get_option(self::EPOCH, false) !== false) {
-            update_option(self::EPOCH, wp_generate_uuid4(), false);
+            update_option(self::EPOCH, self::new_epoch(), false);
         }
     }
 
     public static function settings_changed($old, $new) {
         if (!empty($old['optimizations']['elementor_fragment_cache']) !== !empty($new['optimizations']['elementor_fragment_cache'])) {
             // Also fences a first writer when the switch changes mid-request.
-            update_option(self::EPOCH, wp_generate_uuid4(), false);
+            update_option(self::EPOCH, self::new_epoch(), false);
         }
     }
 
     public static function admin_menu() {
+        if (!iu_elementor_fragment_enabled()) {
+            return;
+        }
         add_management_page('Advanced Elements Cache', 'Advanced Elements Cache', 'manage_options',
             'iu-elementor-fragments', array(__CLASS__, 'admin_page'));
     }
 
     public static function admin_bar($bar) {
-        if (!current_user_can('manage_options')) return;
+        if (!iu_elementor_fragment_enabled() || !current_user_can('manage_options')) return;
         $return = is_admin() ? admin_url('tools.php?page=iu-elementor-fragments') : home_url(wp_unslash($_SERVER['REQUEST_URI'] ?? '/'));
         $bar->add_node(array('id' => 'iu-fragment-purge-all',
             'title' => __('Εκκαθάριση Elements Cache', 'istodata-utilities'),
@@ -1003,7 +1054,7 @@ final class IU_Elementor_Fragment_Cache {
         if (!current_user_can('manage_options')) wp_die(esc_html__('Δεν επιτρέπεται.', 'istodata-utilities'), '', array('response' => 403));
         check_admin_referer('iu_fragment_purge_all');
         // Always advance the site generation, including while the first writer is in flight.
-        update_option(self::EPOCH, wp_generate_uuid4(), false);
+        update_option(self::EPOCH, self::new_epoch(), false);
         $return = isset($_GET['return_to']) && is_string($_GET['return_to'])
             ? wp_validate_redirect(wp_unslash($_GET['return_to']), home_url('/')) : home_url('/');
         $feedback = wp_create_nonce('iu_fragment_purged_' . get_option(self::EPOCH));
@@ -1025,37 +1076,86 @@ final class IU_Elementor_Fragment_Cache {
             return;
         }
         echo '<div class="wrap"><h1>Advanced Elements Cache</h1><p>' .
-            esc_html__('Η εκκαθάριση ανανεώνει το fragment στην επόμενη αίτηση. Εκκαθαρίστε χωριστά τυχόν full-page/CDN cache.', 'istodata-utilities') . '</p>';
-        echo '<p>' . esc_html(iu_elementor_compatibility_description('fragment')) . '</p>';
+            esc_html__('Ελέγξτε την κατάσταση της cache ενός στοιχείου Elementor ή εκκαθαρίστε μόνο την cache του. Θα δημιουργηθεί ξανά την επόμενη φορά που το στοιχείο θα εμφανιστεί σε επίσκεψη που επιτρέπει τη χρήση cache.', 'istodata-utilities') . '</p>';
+        if (!iu_elementor_feature_supported('fragment')) {
+            echo '<p><strong>' . esc_html__('Η cache στοιχείων είναι προσωρινά ανενεργή.', 'istodata-utilities') . '</strong> ' .
+                esc_html__('Οι ενεργές εκδόσεις Elementor / Pro δεν υποστηρίζονται από αυτή τη λειτουργία του Kit.', 'istodata-utilities') . '</p>';
+        } elseif (get_option('elementor_element_cache_ttl') !== 'disable') {
+            echo '<p><strong>' . esc_html__('Η cache στοιχείων είναι προσωρινά ανενεργή.', 'istodata-utilities') . '</strong> ' .
+                esc_html__('Για να λειτουργήσει, απενεργοποιήστε την ενσωματωμένη Element Cache του Elementor.', 'istodata-utilities') . '</p>';
+        }
+        self::admin_cached_elements();
         IU_Elementor_Fragment_Diagnostics::admin_panel();
+        echo '<details><summary>' . esc_html__('Λεπτομέρειες συμβατότητας Elementor / Pro', 'istodata-utilities') . '</summary><p>' .
+            esc_html(iu_elementor_compatibility_description('fragment')) . '</p></details></div>';
+    }
+
+    private static function active_elements() {
         global $wpdb;
-        $pattern = $wpdb->esc_like(self::INDEX_PREFIX) . '%';
-        $names = $wpdb->get_col($wpdb->prepare(
-            "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name",
-            $pattern
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name DESC",
+            $wpdb->esc_like(self::INDEX_PREFIX) . '%'
         ));
-        if (is_array($names)) {
-            foreach ($names as $name) {
-                $item = get_option($name);
-                if (!is_array($item) || count($item) !== 2) {
-                    continue;
-                }
-                $document_id = (int) $item[0];
-                $element_id = sanitize_key($item[1]);
-                if (!$document_id || !$element_id || !get_post($document_id)) {
-                    continue;
-                }
-                echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
-                echo '<input type="hidden" name="action" value="iu_fragment_purge">';
-                echo '<input type="hidden" name="document_id" value="' . esc_attr($document_id) . '">';
-                echo '<input type="hidden" name="element_id" value="' . esc_attr($element_id) . '">';
-                wp_nonce_field('iu_fragment_purge_' . $document_id . '_' . $element_id);
-                echo '<p>' . esc_html(get_the_title($document_id)) . ' #' . esc_html($document_id) . ' / ' . esc_html($element_id) . ' ';
-                submit_button(__('Εκκαθάριση', 'istodata-utilities'), 'secondary', 'submit', false);
-                echo '</p></form>';
+        $elements = array();
+        foreach ((array) $rows as $row) {
+            $suffix = substr($row->option_name, strlen(self::INDEX_PREFIX));
+            if (!preg_match('/^([0-9]+)_(iu_frag_[a-f0-9]{64})$/D', $suffix, $match) || (int) $match[1] <= time()) {
+                continue;
+            }
+            $generation = json_decode($row->option_value, true);
+            $document_id = (int) ($generation['document_id'] ?? 0);
+            $element_id = $generation['element_id'] ?? '';
+            if (!$document_id || !is_string($element_id) || !$element_id) continue;
+            $id = $document_id . ':' . $element_id;
+            if (isset($elements[$id]) ||
+                ($generation['site'] ?? null) !== (string) get_option(self::EPOCH, '0') ||
+                !self::generation_current($generation) || !get_post($document_id)) {
+                continue;
+            }
+            $entry = get_transient($match[2]);
+            if (self::valid_entry($entry) && $entry['fresh_until'] === (int) $match[1] &&
+                ($entry['generation'] ?? null) === $generation) {
+                $elements[$id] = array($document_id, $element_id);
             }
         }
-        echo '</div>';
+        return $elements;
+    }
+
+    private static function admin_cached_elements() {
+        $elements = self::active_elements();
+        echo '<h2>' . esc_html__('Στοιχεία με ενεργή cache', 'istodata-utilities') . '</h2>';
+        if (!$elements) {
+            echo '<p>' . esc_html__('Δεν βρέθηκαν στοιχεία με ενεργή cache. Η λίστα συμπληρώνεται όταν μια επίσκεψη στον ιστότοπο δημιουργήσει cache για στοιχείο με ενεργή την επιλογή «Cache this element».', 'istodata-utilities') . '</p>';
+            return;
+        }
+        echo '<p>' . esc_html__('Κάθε στοιχείο εμφανίζεται όσο υπάρχει τουλάχιστον ένα έγκυρο αντίγραφο. Η εκκαθάριση καλύπτει όλες τις συσκευές και τις γλώσσες του στοιχείου.', 'istodata-utilities') . '</p>';
+        echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__('Σελίδα ή πρότυπο', 'istodata-utilities') .
+            '</th><th scope="col">' . esc_html__('ID στοιχείου', 'istodata-utilities') .
+            '</th><th scope="col">' . esc_html__('Ενέργειες', 'istodata-utilities') . '</th></tr></thead><tbody>';
+        $tools_url = admin_url('tools.php?page=iu-elementor-fragments');
+        $purge_url = admin_url('admin-post.php');
+        $status_nonce = wp_create_nonce('iu_fragment_diagnostics');
+        foreach ($elements as list($document_id, $element_id)) {
+            $title = get_the_title($document_id);
+            $status_url = add_query_arg(array(
+                'document_id' => $document_id,
+                'element_id' => $element_id,
+                'iu_status_nonce' => $status_nonce,
+            ), $tools_url) . '#iu-fragment-status';
+            echo '<tr><th scope="row">' . esc_html($title !== '' ? $title : __('Χωρίς τίτλο', 'istodata-utilities')) .
+                ' (#' . esc_html($document_id) . ')</th><td><code>' . esc_html($element_id) . '</code></td><td>';
+            echo '<form method="post" action="' . esc_url($purge_url) . '">';
+            echo '<input type="hidden" name="action" value="iu_fragment_purge">';
+            echo '<input type="hidden" name="document_id" value="' . esc_attr($document_id) . '">';
+            echo '<input type="hidden" name="element_id" value="' . esc_attr($element_id) . '">';
+            wp_nonce_field('iu_fragment_purge_' . $document_id . '_' . $element_id, '_wpnonce', false);
+            if (current_user_can('edit_post', $document_id)) {
+                echo '<a class="button" href="' . esc_url($status_url) . '">' . esc_html__('Έλεγχος κατάστασης', 'istodata-utilities') . '</a> ';
+            }
+            submit_button(__('Εκκαθάριση στοιχείου', 'istodata-utilities'), 'secondary', 'submit', false);
+            echo '</form></td></tr>';
+        }
+        echo '</tbody></table>';
     }
 
     private static function loop_css_state() {
@@ -1130,7 +1230,7 @@ final class IU_Elementor_Fragment_Cache {
         $element_id = sanitize_key(wp_unslash($_POST['element_id'] ?? ''));
         check_admin_referer('iu_fragment_purge_' . $document_id . '_' . $element_id);
         if ($document_id && $element_id) {
-            update_option('iu_fragment_epoch_' . md5($document_id . ':' . $element_id), wp_generate_uuid4(), false);
+            update_option('iu_fragment_epoch_' . md5($document_id . ':' . $element_id), self::new_epoch(), false);
         }
         wp_safe_redirect(admin_url('tools.php?page=iu-elementor-fragments'));
         exit;

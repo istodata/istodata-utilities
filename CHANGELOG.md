@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.24.13 - 2026-12-12
+
+- Fix: Hide the Elements Cache purge shortcut and Tools page when Advanced Elements Cache is disabled.
+- Improve: Make the Advanced Elements Cache Tools page explain its purpose and offer per-element diagnostics and purge actions directly from the list.
+- Fix: Show only elements with a fresh cached copy and periodically remove obsolete cache records and abandoned locks.
+
 ## 2.24.12 - 2026-12-11
 
 - New: Add a Dashboard option to hide the FluentSMTP Reports widget for all users on the site dashboard.

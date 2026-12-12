@@ -171,19 +171,32 @@ final class IU_Elementor_Fragment_Diagnostics {
     }
 
     public static function admin_panel() {
-        echo '<h2>' . esc_html__('Κατάσταση επιλεγμένου στοιχείου', 'istodata-utilities') . '</h2><form method="get">';
-        echo '<input type="hidden" name="page" value="iu-elementor-fragments">';
-        wp_nonce_field('iu_fragment_diagnostics', 'iu_status_nonce');
-        echo '<label>Document ID <input type="number" min="1" name="document_id" required></label> ';
-        echo '<label>Element ID <input type="text" name="element_id" required maxlength="64"></label> ';
-        submit_button(__('Έλεγχος κατάστασης', 'istodata-utilities'), 'secondary', 'submit', false);
-        echo '</form>';
-        if (!empty($_GET['document_id']) && !empty($_GET['element_id']) && isset($_GET['iu_status_nonce']) &&
-            is_string($_GET['iu_status_nonce']) && wp_verify_nonce(wp_unslash($_GET['iu_status_nonce']), 'iu_fragment_diagnostics')) {
-            $report = self::status(absint($_GET['document_id']), sanitize_key(wp_unslash($_GET['element_id'])));
-            echo '<p role="status">' . esc_html($report['message']) . '</p>';
+        $document_id = isset($_GET['document_id']) && is_string($_GET['document_id']) ? absint($_GET['document_id']) : 0;
+        $element_id = isset($_GET['element_id']) && is_string($_GET['element_id']) ? sanitize_key(wp_unslash($_GET['element_id'])) : '';
+        $report = null;
+        if ($document_id && $element_id && isset($_GET['iu_status_nonce']) && is_string($_GET['iu_status_nonce']) &&
+            wp_verify_nonce(wp_unslash($_GET['iu_status_nonce']), 'iu_fragment_diagnostics')) {
+            $report = self::status($document_id, $element_id);
         }
-        echo '<p>' . esc_html__('Ο έλεγχος αφορά το αποθηκευμένο στοιχείο. Δεν εκτελεί widgets ή loop queries. Οι παρατηρήσεις είναι ιστορικές, όχι εγγύηση για την επόμενη αίτηση.', 'istodata-utilities') . '</p>';
+
+        echo '<h2 id="iu-fragment-status">' . esc_html__('Διαγνωστικός έλεγχος στοιχείου', 'istodata-utilities') . '</h2>';
+        echo '<p>' . esc_html__('Ο έλεγχος διαβάζει τις αποθηκευμένες ρυθμίσεις του στοιχείου και δείχνει τι καταγράφηκε σε προηγούμενες επισκέψεις διαχειριστή.', 'istodata-utilities') . '</p>';
+        if ($report) {
+            echo '<p role="status"><strong>' . esc_html(sprintf(__('Έγγραφο #%1$d, στοιχείο %2$s.', 'istodata-utilities'),
+                $document_id, $element_id)) . '</strong> ' . esc_html($report['message']) . '</p>';
+        }
+        echo '<details' . ($report ? ' open' : '') . '><summary>' .
+            esc_html__('Χειροκίνητος έλεγχος με IDs', 'istodata-utilities') . '</summary>';
+        echo '<p>' . esc_html__('Μπορείτε να ελέγξετε ένα στοιχείο πριν δημιουργηθεί cache. Το ID της σελίδας ή του προτύπου είναι ο αριθμός μετά το post= στη διεύθυνση επεξεργασίας. Το ID του στοιχείου εμφανίζεται ως data-id στον κώδικα της σελίδας.', 'istodata-utilities') . '</p>';
+        echo '<form method="get">';
+        echo '<input type="hidden" name="page" value="iu-elementor-fragments">';
+        wp_nonce_field('iu_fragment_diagnostics', 'iu_status_nonce', false);
+        echo '<label>' . esc_html__('ID σελίδας ή προτύπου', 'istodata-utilities') .
+            ' <input type="number" min="1" name="document_id" value="' . esc_attr($document_id ?: '') . '" required></label> ';
+        echo '<label>' . esc_html__('ID στοιχείου', 'istodata-utilities') .
+            ' <input type="text" name="element_id" value="' . esc_attr($element_id) . '" required maxlength="64"></label> ';
+        submit_button(__('Έλεγχος κατάστασης', 'istodata-utilities'), 'secondary', 'submit', false);
+        echo '</form></details>';
     }
 }
 IU_Elementor_Fragment_Diagnostics::boot();
