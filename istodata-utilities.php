@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 2.24.14
+Version: 2.24.15
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '2.24.14');
+define('IU_PLUGIN_VERSION', '2.24.15');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -20,6 +20,7 @@ require_once IU_PLUGIN_PATH . 'includes/elementor-update-guard.php';
 IU_Elementor_Update_Guard::boot();
 
 require_once IU_PLUGIN_PATH . 'includes/wp-rocket-page-cache.php';
+require_once IU_PLUGIN_PATH . 'includes/metform-nonce-refresh.php';
 require_once IU_PLUGIN_PATH . 'includes/ewww-picture-webp.php';
 require_once IU_PLUGIN_PATH . 'includes/litespeed-admin-notices.php';
 
@@ -525,18 +526,19 @@ function iu_settings_page() {
                 wp_unslash((array) ($new_settings['dashboard'] ?? array()))
             );
         } elseif ($submitted_tab == 'optimizations' || $submitted_tab == 'wordpress') {
-            // Preserve Elementor-related optimization keys when saving the WordPress tab
+            // Preserve optimization keys that are not editable on the current form.
             $prev_opt = isset($existing_settings['optimizations']) ? $existing_settings['optimizations'] : array();
             $incoming_opt = isset($new_settings['optimizations']) ? $new_settings['optimizations'] : array();
+            $incoming_opt = is_array($incoming_opt) ? $incoming_opt : array();
 
-            // Keys managed by the Elementor tab
-            $elementor_opt_keys = iu_elem_opt_keys();
+            $preserved_opt_keys = iu_elem_opt_keys();
+            if (!defined('METFORM_VERSION')) {
+                unset($incoming_opt['disable_metform_nonce_refresh']);
+                $preserved_opt_keys[] = 'disable_metform_nonce_refresh';
+            }
 
-            // Start from the incoming (current tab) values
-            $existing_settings['optimizations'] = is_array($incoming_opt) ? $incoming_opt : array();
-
-            // Re-apply preserved Elementor-related values (not managed in this tab)
-            foreach ($elementor_opt_keys as $k) {
+            $existing_settings['optimizations'] = $incoming_opt;
+            foreach ($preserved_opt_keys as $k) {
                 if (array_key_exists($k, $prev_opt)) {
                     $existing_settings['optimizations'][$k] = $prev_opt[$k];
                 }
@@ -889,6 +891,16 @@ function iu_settings_page() {
                             <p class="description">Δημιουργεί το Picture WebP πριν από το lazy loading, όταν είναι ενεργά και τα δύο. Καθαρίστε την page cache μετά την αλλαγή.</p>
                         </td>
                     </tr>
+                    <?php if (defined('METFORM_VERSION')) : ?>
+                    <tr>
+                        <td>
+                            <label><input type="checkbox" name="istodata_utilities_settings[optimizations][disable_metform_nonce_refresh]" value="1"
+                                         <?php checked(!empty($settings['optimizations']['disable_metform_nonce_refresh'])); ?> />
+                                   Απενεργοποίηση ανανέωσης nonce του MetForm</label>
+                            <p class="description">Το Kit ανανεώνει αυτόματα τα nonce του MetForm 4.3.9 πριν από την υποβολή όταν είναι ενεργή η page cache του LiteSpeed. Η επιλογή το απενεργοποιεί για αυτό το site.</p>
+                        </td>
+                    </tr>
+                    <?php endif; ?>
                     <?php if ( defined('WP_ROCKET_VERSION') ) : ?>
                     <tr>
                         <td>

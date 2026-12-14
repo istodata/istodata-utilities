@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.24.15 - 2026-12-14
+
+- Fix: Refresh MetForm 4.3.9 submission nonces automatically with LiteSpeed page cache enabled. The site opt-out is shown only when MetForm is active, and stays saved if MetForm is deactivated.
+
 ## 2.24.14 - 2026-12-12
 
 - New: Discover dashboard widgets automatically and control their visibility separately for ISTODATA administrators and other users. Refresh the list directly below the switches.
