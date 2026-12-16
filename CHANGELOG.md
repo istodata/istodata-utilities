@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.25.0 - 2026-12-16
+
+- New: Outgoing Email Control is disabled by default. ISTODATA administrators can block WordPress mail or redirect messages and replies to one internal address for 24 hours, then block. Changing the configured hostname disables both modes.
+
 ## 2.24.15 - 2026-12-14
 
 - Fix: Refresh MetForm 4.3.9 submission nonces automatically with LiteSpeed page cache enabled. The site opt-out is shown only when MetForm is active, and stays saved if MetForm is deactivated.

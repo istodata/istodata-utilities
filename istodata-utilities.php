@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 2.24.15
+Version: 2.25.0
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,9 +11,12 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '2.24.15');
+define('IU_PLUGIN_VERSION', '2.25.0');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
+
+require_once IU_PLUGIN_PATH . 'includes/outgoing-email-control.php';
+IU_Outgoing_Email_Control::boot();
 
 // Register per-row compatibility information; WordPress owns update decisions.
 require_once IU_PLUGIN_PATH . 'includes/elementor-update-guard.php';
@@ -637,6 +640,7 @@ function iu_settings_page() {
             <a href="?page=istodata-utilities&tab=additional" class="nav-tab <?php echo $active_tab == 'additional' ? 'nav-tab-active' : ''; ?>">Πρόσθετες Λειτουργίες</a>
         </h2>
         
+        <?php if ($active_tab === 'optimizations') { do_action('iu_wordpress_before_settings'); } ?>
         <form method="post" action="">
             <?php wp_nonce_field('istodata_utilities_settings-options'); ?>
             <input type="hidden" name="active_tab" value="<?php echo esc_attr($active_tab); ?>" />
