@@ -258,7 +258,7 @@ function iu_kit_render_field($field, $settings) {
     $hidden = !iu_kit_parent_enabled($field, $settings);
     $risk = $field['risk'] ?? '';
     $wide = $type !== 'bool' || $parent || ($risk && $key !== 'limit_post_revisions') ||
-        in_array($key, array('typed_js', 'elementor_fragment_cache', 'elementor_atomic_interaction_breakpoints'), true);
+        in_array($key, array('typed_js', 'elementor_image_gallery', 'elementor_fragment_cache', 'elementor_atomic_interaction_breakpoints'), true);
     $class = 'field' . ($wide ? ' wide' : '') . ($risk ? ' critical' : '') .
         ($parent && $parent !== 'istodata_hosted' ? ' child' : '');
     $attrs = ' id="' . esc_attr($key) . '" aria-describedby="hint-' . esc_attr($key) . '"' .

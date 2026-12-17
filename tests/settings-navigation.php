@@ -14,6 +14,9 @@ function iu_is_husky_active() { return is_plugin_active('woof'); }
 function iu_is_acf_available() { return is_plugin_active('acf'); }
 function taxonomy_exists($slug) { return $slug === 'product_brand' && !empty($GLOBALS['brands']); }
 function iu_dashboard_catalog() { return array('demo'=>'Activity'); }
+function get_post_types($args, $output) {
+    return array('post'=>(object)array('label'=>'Posts'), 'real_brides'=>(object)array('label'=>'Real Brides'));
+}
 function get_option($key, $default=false) { return $key === 'istodata_utilities_settings' ? $GLOBALS['settings'] : $default; }
 function admin_url($path) { return 'https://example.test/wp-admin/' . $path; }
 function wp_unslash($value) { return $value; }
@@ -86,6 +89,27 @@ $legacy_html = ob_get_clean();
 verify_navigation(strpos($legacy_html,'>Legacy<')!==false && strpos($legacy_html,'widget Typed του Elementor')!==false,'Legacy badge and replacement');
 $all_plugins = $plugins;
 $all_fields = array_column(iu_kit_visible_fields(), null, 'key');
+$dynamic = array_filter($all_fields, function ($field) { return $field['section'] === 'Δυναμικό περιεχόμενο'; });
+verify_navigation(array_keys($dynamic) === array('elementor_reading_time', 'elementor_simple_repeater_widget',
+    'elementor_image_gallery', 'elementor_image_gallery_post_types'), 'Independent widgets precede the gallery pair');
+foreach ($all_fields as $child) {
+    if (empty($child['parent'])) continue;
+    $parent = $all_fields[$child['parent']];
+    verify_navigation($parent['tab'] === $child['tab'] && $parent['group'] === ($child['parent_group'] ?? $child['group']),
+        'Parent location for '.$child['key']);
+    foreach (array(false, true) as $enabled) {
+        $fixture = array($parent['group'] => array($parent['key'] => $enabled));
+        verify_navigation(iu_kit_parent_enabled($child, $fixture) === $enabled, 'Dependency for '.$child['key']);
+    }
+    if ($parent['tab'] === 'host') continue; // Hosting controls entire sections.
+    ob_start();
+    iu_kit_render_field($parent, $settings);
+    iu_kit_render_field($child, $settings);
+    $pair = ob_get_clean();
+    verify_navigation(strpos($pair, 'class="field wide" data-field="'.$parent['key'].'"') !== false
+        && strpos($pair, 'class="field wide child" data-field="'.$child['key'].'"') !== false,
+        'Indented children follow a full-width parent: '.$parent['key']);
+}
 foreach (array('disable_gutenberg','remove_attributes','elementor_image_gallery_post_types','remove_wc_blocks_css') as $key) {
     verify_navigation(iu_kit_field_hint($all_fields[$key]) === '', 'No redundant text for '.$key);
 }

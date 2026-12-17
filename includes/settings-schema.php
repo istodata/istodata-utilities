@@ -458,6 +458,14 @@ function iu_kit_fields() {
             'requires' => 'Elementor Pro',
         ),
         array(
+            'key' => 'elementor_simple_repeater_widget', 'group' => 'additional', 'type' => 'bool',
+            'tab' => 'el', 'section' => 'Δυναμικό περιεχόμενο',
+            'label' => 'Widget · Simple Repeater',
+            'hint' => 'Εμφανίζει δεδομένα από το πεδίο ACF Simple Repeater.',
+            'old' => 'Simple Repeater Widget',
+            'requires' => 'ACF',
+        ),
+        array(
             'key' => 'elementor_image_gallery', 'group' => 'additional', 'type' => 'bool',
             'tab' => 'el', 'section' => 'Δυναμικό περιεχόμενο',
             'label' => 'Συλλογή εικόνων Kit · Post Gallery',
@@ -468,9 +476,9 @@ function iu_kit_fields() {
         array(
             'key' => 'elementor_image_gallery_post_types', 'group' => 'additional', 'type' => 'types',
             'tab' => 'el', 'section' => 'Δυναμικό περιεχόμενο',
-            'label' => 'Τύποι περιεχομένου με συλλογή Kit',
+            'label' => 'Τύποι περιεχομένου',
             'hint' => '',
-            'keywords' => 'πλαίσιο συλλογής',
+            'keywords' => 'πλαίσιο συλλογής Τύποι περιεχομένου με συλλογή Kit',
             'old' => 'Διαθέσιμο σε',
             'requires' => 'Elementor Pro', 'parent' => 'elementor_image_gallery',
         ),
@@ -488,14 +496,6 @@ function iu_kit_fields() {
             'label' => 'Πεδίο ACF · Simple Repeater',
             'hint' => 'Το widget Simple Repeater ενεργοποιείται χωριστά στην καρτέλα Elementor.',
             'old' => 'ACF Simple Repeater Field',
-            'requires' => 'ACF',
-        ),
-        array(
-            'key' => 'elementor_simple_repeater_widget', 'group' => 'additional', 'type' => 'bool',
-            'tab' => 'el', 'section' => 'Δυναμικό περιεχόμενο',
-            'label' => 'Widget · Simple Repeater',
-            'hint' => 'Εμφανίζει δεδομένα από το πεδίο ACF Simple Repeater.',
-            'old' => 'Simple Repeater Widget',
             'requires' => 'ACF',
         ),
         array(

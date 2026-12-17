@@ -217,6 +217,7 @@
 .iu-kit .choices { display: flex; gap: 16px; flex-wrap: wrap; }
 .iu-kit fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
 .iu-kit legend { padding: 0 0 10px; }
+.iu-kit #elementor_image_gallery_post_types > legend { font-size: 14px; font-weight: 600; padding-bottom: 6px; }
 .iu-kit :is(.field,#recipient) :is(input[type=url],input[type=text],input[type=email],textarea) {
     display: block;
     padding: 5px 10px;

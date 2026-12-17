@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.0.1 - 2026-12-17
+
+- Fix: Keep Post Gallery on its own row with the content types directly below it in Elementor settings.
+- Tweak: Shorten the Post Gallery content type label and reduce its size and spacing.
+
 ## 3.0.0 - 2026-12-17
 
 - Fix: Apply the 10-revision limit only after explicit activation. Existing selections require reconfirmation and explicit WordPress configuration takes precedence.
