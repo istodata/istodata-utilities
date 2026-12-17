@@ -194,18 +194,14 @@ function iu_kit_field_context($field, $settings, $value, $locked) {
     if ($key === 'elementor_simple_repeater_widget' && empty($field['notice']) && empty($settings['additional']['acf_simple_repeater'])) {
         echo '<span class="chip">Το πεδίο Simple Repeater είναι ανενεργό στη Διαχείριση → Πεδία ACF.</span>';
     }
-    if ($key === 'limit_post_revisions' && !$value && !empty($settings['optimizations'][$key])) {
-        echo '<p class="hint">Η παλιά επιλογή δεν εφάρμοζε το όριο. Επιλέξτε το ξανά για να το ενεργοποιήσετε.</p>';
-    }
     if ($key === 'limit_post_revisions' && defined('WP_POST_REVISIONS')) {
         $limit = (int) WP_POST_REVISIONS;
         if (WP_POST_REVISIONS === true || $limit < 0) {
-            $message = 'Το WordPress επιτρέπει απεριόριστες αναθεωρήσεις.';
+            $message = 'Απεριόριστες αναθεωρήσεις';
         } elseif ($limit === 0) {
-            $message = 'Οι αναθεωρήσεις είναι απενεργοποιημένες στο WordPress.';
+            $message = 'Αναθεωρήσεις απενεργοποιημένες';
         } else {
-            $message = $limit === 1 ? 'Το WordPress διατηρεί μία αναθεώρηση.'
-                : sprintf('Το WordPress διατηρεί έως %d αναθεωρήσεις.', $limit);
+            $message = $limit === 1 ? 'Μία αναθεώρηση' : sprintf('Έως %d αναθεωρήσεις', $limit);
         }
         echo '<span class="chip" title="WP_POST_REVISIONS = ' . esc_attr(var_export(WP_POST_REVISIONS, true)) . '">Τώρα · ' . esc_html($message) . '</span>';
     }

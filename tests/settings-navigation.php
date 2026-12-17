@@ -50,9 +50,13 @@ define('WP_POST_REVISIONS', true);
 ob_start();
 iu_kit_render_field(array_column(iu_kit_fields(), null, 'key')['limit_post_revisions'], $settings);
 $revision_html = ob_get_clean();
-verify_navigation(strpos(strip_tags($revision_html), 'απεριόριστες αναθεωρήσεις') !== false
+verify_navigation(strpos(strip_tags($revision_html), 'Τώρα · Απεριόριστες αναθεωρήσεις') !== false
     && strpos(strip_tags($revision_html), 'WP_POST_REVISIONS') === false
     && strpos($revision_html, 'title="WP_POST_REVISIONS = true"') !== false, 'Plain revision limit and technical tooltip');
+ob_start();
+iu_kit_render_field(array_column(iu_kit_fields(), null, 'key')['limit_post_revisions'],
+    array('optimizations'=>array('limit_post_revisions'=>true)));
+verify_navigation(ob_get_clean() === $revision_html, 'Legacy selection stays unchecked without an extra migration hint');
 $tabs = iu_kit_tabs();
 verify_navigation(count($tabs) === 8,'All modules');
 foreach ($tabs as $tab=>$label) {

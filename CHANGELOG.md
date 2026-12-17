@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.0.4 - 2026-12-17
+
+- Tweak: Remove the legacy revision limit reminder and shorten the current revision status in Administration.
+
 ## 3.0.3 - 2026-12-17
 
 - Fix: Display WordPress and plugin notices between the Kit header and tabs without applying Kit styles to messages or dismiss buttons.
