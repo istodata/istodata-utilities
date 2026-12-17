@@ -16,8 +16,9 @@
     const form = one('#iu-settings, #iu-outgoing-email form');
     const email = form && form.closest('#iu-outgoing-email');
     const mobile = one('#destination');
-    const results = one('#results');
-    const search = one('#search');
+    const header = root.closest('.iu-kit-screen')?.querySelector('.iu-kit > header.title') || root;
+    const results = one('#results', header);
+    const search = one('#search', header);
     const index = JSON.parse(one('#iu-search-index')?.textContent || '[]');
     const normal = text => String(text).toLocaleLowerCase('el').normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ').replace(/[_-]/g, ' ');
@@ -103,7 +104,7 @@
 
     // Work with real links so modified clicks and opening another tab still work.
     let navigate = url => location.assign(url);
-    root.addEventListener('click', event => {
+    function handleKitLink(event) {
         const link = event.target.closest('a[href]');
         if (!link || link.target === '_blank' || event.defaultPrevented || event.button ||
             event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -132,7 +133,9 @@
             event.preventDefault();
             navigate(url.href);
         }
-    });
+    }
+    root.addEventListener('click', handleKitLink);
+    results?.addEventListener('click', handleKitLink);
     if (mobile) {
         const picker = mobile.form;
         const chooseTab = () => {

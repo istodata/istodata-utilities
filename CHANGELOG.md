@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.0.3 - 2026-12-17
+
+- Fix: Display WordPress and plugin notices between the Kit header and tabs without applying Kit styles to messages or dismiss buttons.
+
 ## 3.0.2 - 2026-12-17
 
 - Improve: Show specific overview statuses for inactive dependencies, bypassed features, checkout restrictions and hosting issues. Keep intentional image size settings in the selection count and rename the warning filter to “Με προειδοποιήσεις”.

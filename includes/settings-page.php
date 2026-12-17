@@ -258,7 +258,8 @@ function iu_settings_page() {
     $index = iu_kit_search_index($tabs);
     $hostname = wp_parse_url(home_url(), PHP_URL_HOST);
     ?>
-    <div class="wrap iu-kit" data-tab="<?php echo esc_attr($tab); ?>" data-host="<?php echo esc_attr($hostname); ?>">
+    <div class="wrap iu-kit-screen">
+    <div class="iu-kit">
         <header class="title">
             <img class="logo" src="<?php echo esc_url(IU_PLUGIN_URL . 'assets/images/favicon.svg'); ?>" alt="" width="56" height="32">
             <div class="grow"><h1>ISTODATA Kit</h1><small>Ρυθμίσεις ιστοτόπου</small></div>
@@ -268,6 +269,10 @@ function iu_settings_page() {
                 <div id="results"></div>
             </div>
         </header>
+    </div>
+    <?php // WordPress inserts non-inline notices here, outside both Kit style scopes. ?>
+    <hr class="wp-header-end">
+    <div class="iu-kit" data-tab="<?php echo esc_attr($tab); ?>" data-host="<?php echo esc_attr($hostname); ?>">
         <nav aria-label="Καρτέλες">
             <?php foreach ($tabs as $id=>$name): ?>
                 <a href="<?php echo esc_url(iu_kit_url($id)); ?>" <?php if ($tab === $id) echo 'aria-current="page"'; ?>><?php echo esc_html($name); ?></a>
@@ -323,6 +328,7 @@ function iu_settings_page() {
             </form>
         <?php endif; ?>
         </main>
+    </div>
     </div>
     <?php
 }

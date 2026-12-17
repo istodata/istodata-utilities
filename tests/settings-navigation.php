@@ -232,6 +232,19 @@ foreach (array('host','hosting') as $slug) {
 verify_navigation(!in_array('observations',array_column(iu_kit_search_index($tabs),'key'),true),'Private notes excluded from search');
 $agency = true;
 verify_navigation(isset(iu_kit_tabs()['host']),'ISTODATA administrator can configure external hosting');
+define('IU_PLUGIN_URL', 'https://example.test/kit/');
+function home_url() { return 'https://example.test'; }
+function wp_parse_url($url, $component) { return parse_url($url, $component); }
+function wp_json_encode($value, $flags = 0) { return json_encode($value, $flags); }
+$_GET = array('tab'=>'additional', 'iu_saved'=>'same');
+ob_start();
+iu_settings_page();
+$screen = ob_get_clean();
+verify_navigation(substr_count($screen, 'class="wp-header-end"') === 1 &&
+    preg_match('~</header>\s*</div>\s*<hr class="wp-header-end">\s*<div class="iu-kit" data-tab="additional"[^>]*>\s*<nav ~', $screen),
+    'WordPress inserts notices between the two independent Kit style scopes');
+verify_navigation(strpos($screen, 'class="notice notice-success inline"') !== false,
+    'Kit save feedback remains inline');
 $manager = false;
 verify_navigation(!isset(iu_kit_tabs()['host']),'ISTODATA account without manage_options');
 verify_navigation(!isset(iu_kit_tabs()['mail']),'Email requires manage_options');

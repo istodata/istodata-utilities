@@ -1,11 +1,11 @@
 /* WordPress admin styles and controls remain intact outside this screen. */
-.wrap.iu-kit {
+.wrap.iu-kit-screen { max-width: 1200px; }
+.iu-kit {
     --iu-line: #dcdcde;
     --iu-soft: #50575e;
     --iu-blue: #135e96;
     --iu-accent: var(--wp-admin-theme-color, #2271b1);
     --iu-offset: calc(var(--wp-admin--admin-bar--height, 32px) + 18px);
-    max-width: 1200px;
     color: #1d2327;
     font-size: 14px;
     line-height: 1.53;
@@ -344,7 +344,7 @@
     .iu-kit .row .chip { min-width: 0; }
 }
 @media (max-width: 940px) {
-    .wrap.iu-kit > nav, .iu-kit.iu-ready #mobile button { display: none; }
+    .iu-kit-screen .iu-kit > nav, .iu-kit.iu-ready #mobile button { display: none; }
     .iu-kit #mobile { display: flex; margin-bottom: 15px; gap: 8px; }
     .iu-kit #mobile select { max-width: none; flex: 1; min-width: 0; }
     .iu-kit header.title { flex-wrap: wrap; margin: 18px 0 12px; }
