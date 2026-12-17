@@ -4,8 +4,12 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+function iu_metform_version_supported() {
+    return defined('METFORM_VERSION') && METFORM_VERSION === '4.3.9';
+}
+
 function iu_metform_nonce_refresh_reason() {
-    if (!defined('METFORM_VERSION') || METFORM_VERSION !== '4.3.9') {
+    if (!iu_metform_version_supported()) {
         return 'Η αυτόματη ανανέωση υποστηρίζεται μόνο με MetForm 4.3.9.';
     }
     if (!defined('LSCWP_V')

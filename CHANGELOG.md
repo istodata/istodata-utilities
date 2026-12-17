@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.0.2 - 2026-12-17
+
+- Improve: Show specific overview statuses for inactive dependencies, bypassed features, checkout restrictions and hosting issues. Keep intentional image size settings in the selection count and rename the warning filter to “Με προειδοποιήσεις”.
+
 ## 3.0.1 - 2026-12-17
 
 - Fix: Keep Post Gallery on its own row with the content types directly below it in Elementor settings.

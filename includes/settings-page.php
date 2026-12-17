@@ -150,42 +150,56 @@ function iu_kit_overview($tabs, $settings) {
     $opt = $settings['optimizations'] ?? array();
     $woo = $settings['woocommerce'] ?? array();
     $host = $settings['hosting'] ?? array();
+    // Keep every explanation. Specific service states take precedence over presets.
+    $alert = static function ($tab, $label, $message, $priority = 2) use (&$warnings, $tabs) {
+        if (!isset($tabs[$tab])) return;
+        $warnings[$tab]['messages'][] = $message;
+        if ($priority > ($warnings[$tab]['priority'] ?? 0)) {
+            $warnings[$tab]['priority'] = $priority;
+            $warnings[$tab]['label'] = $label;
+            $warnings[$tab]['color'] = $priority >= 3 ? 'red' : 'orange';
+        }
+    };
     foreach (iu_kit_visible_fields() as $f) {
         $tab = $f['tab'];
         if (!isset($tabs[$tab]) || !iu_kit_parent_enabled($f, $settings) || $f['type'] !== 'bool' || !iu_kit_field_value($f,$settings)) continue;
         $reason = iu_kit_preset_reason($f['key']);
         if (!empty($f['feature']) && !iu_elementor_feature_supported($f['feature'], iu_elementor_runtime_pair())) $reason = 'Παράκαμψη λόγω έκδοσης';
         elseif ($f['key'] === 'elementor_fragment_cache' && get_option('elementor_element_cache_ttl') !== 'disable') $reason = 'Ενεργή Element Cache του Elementor';
-        if ($reason) $warnings[$tab][] = $f['label'] . ' · ' . $reason;
+        if ($reason) {
+            $bypass = !empty($f['feature']) || ($f['key'] === 'disable_metform_nonce_refresh' && !iu_metform_version_supported());
+            $alert($tab, $bypass ? 'Παράκαμψη' : 'Προρύθμιση', $f['label'] . ' · ' . $reason, $bypass ? 2 : 1);
+        }
         $active[$tab][$f['key']] = $f['label'] . ($reason ? ' · ' . $reason : '');
     }
-    if (!empty($host['site_suspended'])) $warnings['host'][] = 'Η δημόσια πρόσβαση έχει ανασταλεί (503).';
-    if (!empty($woo['catalog_disable_add_to_cart'])) $warnings['woo'][] = 'Αποκλείεται η προσθήκη προϊόντων στο καλάθι.';
-    if (!empty($woo['catalog_disable_cart_checkout'])) $warnings['woo'][] = 'Το καλάθι και το checkout είναι κλειστά.';
-    if (!empty($woo['enable_sku_search']) && !empty($opt['disable_search']) && isset($tabs['woo'])) $warnings['wp'][] = 'Η κατάργηση αναζήτησης επηρεάζει την αναζήτηση SKU.';
-    if (!empty($opt['disable_image_sizes'])) $warnings['perf'][] = 'Οι βασικές διαστάσεις εικόνων μηδενίζονται. Η αποεπιλογή δεν επαναφέρει τις προηγούμενες τιμές.';
+    if (!empty($host['site_suspended'])) $alert('host', 'Σε αναστολή', 'Η δημόσια πρόσβαση έχει ανασταλεί (503).', 4);
+    if (!empty($woo['catalog_disable_cart_checkout'])) $alert('woo', 'Checkout ανενεργό', 'Το καλάθι και το checkout είναι κλειστά.');
+    if (!empty($woo['catalog_disable_add_to_cart'])) $alert('woo', 'Προσθήκη στο καλάθι ανενεργή', 'Αποκλείεται η προσθήκη προϊόντων στο καλάθι.');
+    if (!empty($woo['enable_sku_search']) && !empty($opt['disable_search']) && isset($tabs['woo'])) {
+        $alert('wp', 'Σύγκρουση αναζήτησης', 'Η κατάργηση αναζήτησης επηρεάζει την αναζήτηση SKU.');
+    }
     if (isset($tabs['host']) && !empty($host['istodata_hosted'])) {
         $limit = (float) ($host['storage_limit'] ?? 5);
         $used = get_option('iu_storage_used', false);
         if ($used !== false) {
             $meta['host'][1] = 'Χρήση χώρου: ' . iu_format_bytes($used) . ' από ' . $limit . ' GB';
-            if ($used >= $limit * GB_IN_BYTES) $warnings['host'][] = 'Έχει καλυφθεί το όριο χώρου.';
+            if ($used >= $limit * GB_IN_BYTES) $alert('host', 'Εξαντλήθηκε ο χώρος', 'Έχει καλυφθεί το όριο χώρου.', 3);
         }
-        if (iu_kit_storage_status($settings)['stale']) $warnings['host'][] = 'Η μέτρηση χώρου καθυστερεί.';
+        if (iu_kit_storage_status($settings)['stale']) $alert('host', 'Καθυστέρηση μέτρησης', 'Η μέτρηση χώρου καθυστερεί.');
     }
     ?>
     <div class="action"><div><h2>Επισκόπηση</h2>
         <p class="muted intro">Αποθηκευμένες επιλογές και κατάσταση λειτουργίας για το <?php echo esc_html(wp_parse_url(home_url(), PHP_URL_HOST)); ?>.</p>
     </div></div>
-    <?php foreach (array_intersect_key($warnings,$tabs) as $tab=>$messages): ?>
-        <div class="iu-banner warn"><div class="grow"><strong><?php echo esc_html($tabs[$tab]); ?></strong>
-            <?php foreach ($messages as $message): ?><p><?php echo esc_html($message); ?></p><?php endforeach; ?>
+    <?php foreach ($warnings as $tab=>$warning): ?>
+        <div class="iu-banner <?php echo $warning['color'] === 'red' ? 'bad' : 'warn'; ?>"><div class="grow"><strong><?php echo esc_html($tabs[$tab]); ?></strong>
+            <?php foreach ($warning['messages'] as $message): ?><p><?php echo esc_html($message); ?></p><?php endforeach; ?>
         </div><a href="<?php echo esc_url(iu_kit_url($tab)); ?>">Ρυθμίσεις</a></div>
     <?php endforeach; ?>
     <div class="panel">
         <div class="tools"><h3>Ρυθμίσεις ανά ενότητα</h3>
             <div class="filters">
-            <?php foreach (array('all'=>'Όλες','on'=>'Επιλεγμένα','warn'=>'Χρειάζονται προσοχή') as $id=>$text): ?>
+            <?php foreach (array('all'=>'Όλες','on'=>'Επιλεγμένα','warn'=>'Με προειδοποιήσεις') as $id=>$text): ?>
                 <button type="button" data-filter="<?php echo esc_attr($id); ?>" aria-pressed="<?php echo $id==='all'?'true':'false'; ?>"><?php echo esc_html($text); ?></button>
             <?php endforeach; ?>
             </div>
@@ -202,10 +216,13 @@ function iu_kit_overview($tabs, $settings) {
                 $n = $mode !== 'disabled';
                 $state = $n ? ($mode === 'redirect' ? 'Ανακατεύθυνση' : 'Αποκλεισμός email') : 'Χωρίς παρέμβαση του Kit';
                 $warn = $n && $mode !== 'redirect';
-                $color = $n ? 'blue' : 'green';
+                $color = $warn ? 'orange' : ($n ? 'blue' : 'green');
             }
             if ($tab === 'host') $state = empty($host['istodata_hosted']) ? 'Εκτός ISTODATA' : 'ISTODATA';
-            if ($warn && $tab !== 'mail') $state = 'Χρειάζεται έλεγχο';
+            if (isset($warnings[$tab])) {
+                $state = $warnings[$tab]['label'];
+                $color = $warnings[$tab]['color'];
+            }
             ?>
             <div class="item" data-on="<?php echo $n ? 1 : 0; ?>" data-warn="<?php echo (int)$warn; ?>">
                 <div class="row">
@@ -219,7 +236,7 @@ function iu_kit_overview($tabs, $settings) {
                             <?php foreach ($links as $key=>$label): ?><div><a href="<?php echo esc_url(iu_kit_url($tab,$key)); ?>"><?php echo esc_html($label); ?></a></div><?php endforeach; ?>
                         </details><?php endif; ?>
                     </div>
-                    <span class="chip <?php echo esc_attr($warn?'orange':$color); ?>"><?php echo esc_html($state); ?></span>
+                    <span class="chip <?php echo esc_attr($color); ?>"><?php echo esc_html($state); ?></span>
                     <a class="link" href="<?php echo esc_url(iu_kit_url($tab)); ?>">Ρυθμίσεις<span class="screen-reader-text"> · <?php echo esc_html($tabs[$tab]); ?></span> ›</a>
                 </div>
             </div>
