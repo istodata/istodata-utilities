@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.0.0 - 2026-12-17
+
+- Fix: Apply the 10-revision limit only after explicit activation. Existing selections require reconfirmation and explicit WordPress configuration takes precedence.
+- Fix: Block storage actions, scheduled calculations and queue processing when ISTODATA hosting is disabled.
+
+- Improve: Simplify Greek settings help, group shared instructions and show integration and email guidance only when relevant. Retain search terms for visible settings.
+- Tweak: Outline only the dashboard widget switches with unsaved changes, preserving striped rows and keyboard focus.
+- Improve: Show the settings save bar only for pending changes, separate the dashboard widget link from selected settings and clearly label the current email status.
+- Tweak: Simplify Greek instructions, explain revision limits in plain language and move advanced cache details into the compatibility disclosure.
+- Improve: Show a single Visibility column for dashboard widgets to administrators outside ISTODATA, including on mobile.
+- Tweak: Separate settings rows by 6px and fit each highlight to its own content.
+- Tweak: Show the orange warning icon only while a high-impact setting is checked. Use the same blue highlight for all unsaved changes.
+
+- Improve: Show settings only for active integrations and preserve hidden preferences. Move Post Gallery and Simple Repeater fields to Administration → ACF fields.
+
+- Improve: Combine dashboard widget settings and the refresh action under one heading.
+- Tweak: Keep legacy #typed controls available to sites already using them, including after deactivation. New sites can use the Elementor Typed widget.
+- Improve: Move the management guide link to Hosting for ISTODATA administrators. Keep the saved link when hosting is disabled.
+- Fix: Remove unintended line breaks and indentation in Elementor compatibility details.
+- Tweak: Use the WordPress logo for the WordPress section in the settings overview.
+- Improve: Open the selected settings tab immediately on smaller screens and keep the current selection when navigation is cancelled. Retain the Go button without JavaScript.
+- Tweak: Center the ISTODATA logo in a white square with a subtle rounded border beside the settings title.
+- Improve: Allow all administrators with manage_options to control outgoing email and redirect to one valid address at any domain. Show the site and recipient in the confirmation.
+- Fix: Restrict Hosting settings and storage actions to ISTODATA administrators even when hosting is disabled.
+- Tweak: Rename the notes field to “Παρατηρήσεις” to cover site and plugin notes too.
+- Fix: Hide storage usage and its jump link immediately when ISTODATA hosting is unchecked.
+- New: Greek settings overview, searchable sections, responsive navigation and a dedicated outgoing email tab.
+- Improve: Review unsaved changes, confirm high-impact choices and save only the relevant settings. Keep preferences when dependencies are unavailable.
+- Fix: Preserve hosting edits during storage calculations and restore the direct calculation action.
+
 ## 2.25.0 - 2026-12-16
 
 - New: Outgoing Email Control is disabled by default. ISTODATA administrators can block WordPress mail or redirect messages and replies to one internal address for 24 hours, then block. Changing the configured hostname disables both modes.

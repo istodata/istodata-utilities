@@ -5,6 +5,10 @@ Run commands from the plugin repository root.
 ## Local regression checks
 
 ```sh
+php tests/settings-save.php
+php tests/settings-navigation.php
+php tests/dashboard-widgets.php
+php tests/outgoing-email-control.php
 php tests/elementor-compatibility.php
 php tests/elementor-update-guard.php
 node tests/elementor-compatibility-drift.cjs

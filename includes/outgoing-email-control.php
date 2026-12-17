@@ -8,7 +8,6 @@ final class IU_Outgoing_Email_Control {
     private static $active = false;
 
     public static function boot() {
-        add_action('iu_wordpress_before_settings', array(__CLASS__, 'render'));
         add_action('admin_post_iu_outgoing_email', array(__CLASS__, 'save'));
         add_action('switch_blog', array(__CLASS__, 'refresh'));
         foreach (array('updated_option', 'added_option', 'deleted_option') as $hook) {
@@ -59,7 +58,7 @@ final class IU_Outgoing_Email_Control {
 
     private static function valid($email) {
         return is_string($email) && strlen($email) <= 254
-            && preg_match('/\A[^@\s,;<>]{1,64}@istodata\.com\z/i', $email)
+            && preg_match('/\A[^@\s,;<>]{1,64}@[a-z0-9.-]+\z/i', $email)
             && filter_var($email, FILTER_VALIDATE_EMAIL) && is_email($email);
     }
 
@@ -160,16 +159,17 @@ final class IU_Outgoing_Email_Control {
     }
 
     private static function url() {
-        return admin_url('options-general.php?page=istodata-utilities&tab=optimizations#iu-outgoing-email');
+        return admin_url('options-general.php?page=istodata-utilities&tab=mail#iu-outgoing-email');
     }
 
     public static function save() {
-        if (!current_user_can('manage_options') || !iu_is_istodata_user()) {
+        if (!current_user_can('manage_options')) {
             wp_die('Δεν έχετε πρόσβαση σε αυτή τη ρύθμιση.', '', array('response' => 403));
         }
         $key = self::host_key();
         check_admin_referer('iu_outgoing_email_' . $key, 'iu_mail_nonce');
         $mode = $_POST['mode'] ?? '';
+        $expected = array();
         if ($mode === 'disabled') {
             delete_option(self::OPTION);
         } else {
@@ -178,29 +178,38 @@ final class IU_Outgoing_Email_Control {
             }
             $redirect = $mode === 'redirect';
             $email = $redirect ? wp_unslash($_POST['email'] ?? '') : (self::settings()['email'] ?? '');
-            update_option(self::OPTION, array(
+            $expected = array(
                 'mode' => $mode,
                 'email' => self::valid($email) ? $email : '',
                 'host' => $key,
                 'expires' => $redirect ? time() + DAY_IN_SECONDS : 0,
-            ), false);
+            );
+            update_option(self::OPTION, $expected, false);
         }
-        wp_safe_redirect(self::url());
+        if (self::settings() !== $expected) {
+            wp_die('Η ρύθμιση email δεν αποθηκεύτηκε. Ελέγξτε την τρέχουσα κατάσταση πριν συνεχίσετε.', '', array('response' => 500));
+        }
+        require_once __DIR__ . '/settings-page.php';
+        wp_safe_redirect(iu_kit_destination('mail', 'mail'));
         exit;
+    }
+
+    public static function effective_mode() {
+        return self::state()[1];
     }
 
     private static function status() {
         list($address, $state) = self::state();
         if ($address !== '') {
-            return 'Redirect Emails — Αποστολές και απαντήσεις προς ' . $address
-                . ' έως ' . wp_date('d/m/Y H:i T', self::settings()['expires']) . '. Μετά τη λήξη ισχύει Block Emails.';
+            return 'Ανακατεύθυνση email — Αποστολές και απαντήσεις προς ' . $address
+                . ' έως ' . wp_date('d/m/Y H:i T', self::settings()['expires']) . '. Μετά τη λήξη οι αποστολές αποκλείονται.';
         }
         $reasons = array(
             'invalid' => 'Η διεύθυνση ή η ρύθμιση ανακατεύθυνσης δεν είναι έγκυρη.',
             'expired' => 'Η ανακατεύθυνση έληξε.',
             'block' => 'Οι αποστολές μέσω wp_mail() αποκλείονται.',
         );
-        return 'Block Emails — ' . $reasons[$state];
+        return 'Αποκλεισμός email — ' . $reasons[$state];
     }
 
     public static function notice() {
@@ -211,62 +220,58 @@ final class IU_Outgoing_Email_Control {
         $style = $state === 'redirect' ? 'info' : ($state === 'block' ? 'warning' : 'error');
         ?>
         <div class="notice notice-<?php echo esc_attr($style); ?>"><p>
-            <strong>ISTODATA Kit · Outgoing Email Control</strong> — <?php echo esc_html(self::status()); ?>
-            <?php if (iu_is_istodata_user()): ?><a href="<?php echo esc_url(self::url()); ?>">Ρυθμίσεις</a><?php endif; ?>
+            <strong>ISTODATA Kit · Εξερχόμενα email</strong> — <?php echo esc_html(self::status()); ?>
+            <a href="<?php echo esc_url(self::url()); ?>">Ρυθμίσεις</a>
         </p></div>
         <?php
     }
 
     public static function render() {
-        if (!current_user_can('manage_options') || !iu_is_istodata_user()) {
+        if (!current_user_can('manage_options')) {
             return;
         }
-        $redirect = self::state()[0] !== '';
+        list($address, $state) = self::state();
+        $redirect = $address !== '';
+        $tone = $state === 'block' ? ' warn' : (in_array($state, array('expired', 'invalid'), true) ? ' bad' : '');
         $email = self::settings()['email'] ?? '';
         ?>
-        <div class="istodata-tab-content" id="iu-outgoing-email">
-            <h2>Outgoing Email Control</h2>
-            <?php if (self::$active): ?>
-                <p><strong><?php echo esc_html(self::status()); ?></strong></p>
-            <?php endif; ?>
+        <div id="iu-outgoing-email">
+            <div class="action"><h2>Έλεγχος εξερχόμενων email</h2></div>
+            <div class="iu-banner<?php echo esc_attr($tone); ?>">
+                <strong>Τρέχουσα κατάσταση</strong>
+                <?php echo esc_html(self::$active ? self::status() : 'Χωρίς παρέμβαση του Kit. Το WordPress μπορεί να στείλει email.'); ?>
+            </div>
             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                 <?php wp_nonce_field('iu_outgoing_email_' . self::host_key(), 'iu_mail_nonce', false); ?>
                 <input type="hidden" name="action" value="iu_outgoing_email">
-                <fieldset>
-                    <legend class="screen-reader-text">Τρόπος λειτουργίας</legend>
-                    <label><input type="radio" name="mode" value="disabled" <?php checked(!self::$active); ?>> Disabled (προεπιλογή)</label><br>
-                    <label><input type="radio" name="mode" value="block" <?php checked(self::$active && !$redirect); ?>> Block Emails μέχρι να το απενεργοποιήσω</label><br>
-                    <label><input type="radio" name="mode" value="redirect" <?php checked($redirect); ?>> Redirect Emails για 24 ώρες και μετά Block Emails</label>
-                </fieldset>
-                <p><label>Εσωτερική διεύθυνση
-                    <input type="text" class="regular-text" name="email" autocomplete="off" value="<?php echo esc_attr(self::valid($email) ? $email : ''); ?>">
-                </label></p>
-                <p class="description">Μία διεύθυνση @istodata.com αντικαθιστά τους παραλήπτες To, CC, BCC και το Reply-To. Κενή ή μη έγκυρη διεύθυνση ενεργοποιεί το Block Emails. Η αποθήκευση του Redirect ξεκινά νέο 24ωρο.</p>
-                <p class="description">Το Block επιστρέφει επιτυχία στο wp_mail() χωρίς αποστολή. Οι απευθείας κλήσεις σε εξωτερικά email APIs δεν καλύπτονται.</p>
-                <p id="iu-mail-warning">
-                    <label><input type="checkbox" name="confirm" value="1" autocomplete="off">
-                        Επιβεβαιώνω ότι στο <?php echo esc_html(self::hostname()); ?> οι πραγματικοί παραλήπτες δεν θα λαμβάνουν email μέσω WordPress, ακόμη και για παραγγελίες και επαναφορά κωδικού. Στο Redirect το περιεχόμενο και τα συνημμένα θα σταλούν στην εσωτερική διεύθυνση.
-                    </label>
-                </p>
-                <?php submit_button('Αποθήκευση ρύθμισης email', 'secondary', 'iu_mail_submit'); ?>
+                <div class="panel mail">
+                    <section>
+                        <fieldset id="mode">
+                            <legend>Αποστολή μέσω WordPress</legend>
+                            <label class="choice"><input type="radio" name="mode" value="disabled" <?php checked(!self::$active); ?>> Χωρίς παρέμβαση του Kit</label>
+                            <label class="choice"><input type="radio" name="mode" value="block" <?php checked(self::$active && !$redirect); ?>> Αποκλεισμός μέχρι να αλλάξω τη ρύθμιση</label>
+                            <label class="choice"><input type="radio" name="mode" value="redirect" <?php checked($redirect); ?>> Ανακατεύθυνση για 24 ώρες, μετά αποκλεισμός</label>
+                        </fieldset>
+                        <div id="recipient" class="indent">
+                            <label for="iu-mail-address"><b>Παραλήπτης ανακατεύθυνσης</b></label>
+                            <input id="iu-mail-address" type="text" inputmode="email" name="email" autocomplete="off" aria-describedby="iu-mail-help iu-mail-fallback" value="<?php echo esc_attr(self::valid($email) ? $email : ''); ?>">
+                            <p id="iu-mail-help" class="hint">Όλα τα μηνύματα και οι απαντήσεις θα σταλούν σε μία διεύθυνση. Αφαιρούνται οι παραλήπτες CC και BCC. Κάθε αποθήκευση ξεκινά νέο 24ωρο.</p>
+                            <?php if ($redirect): ?>
+                                <p class="hint">Για νέο 24ωρο με τον ίδιο παραλήπτη, επιβεβαιώστε και αποθηκεύστε ξανά.</p>
+                            <?php endif; ?>
+                            <p id="iu-mail-fallback" class="red" role="status">Κενή ή μη έγκυρη διεύθυνση οδηγεί σε αποκλεισμό.</p>
+                        </div>
+                        <p class="hint"><span id="iu-mail-block-help" data-active="<?php echo self::$active && !$redirect ? '1' : '0'; ?>">Αποκλεισμός · Το wp_mail() επιστρέφει επιτυχία χωρίς αποστολή.</span> Οι απευθείας αποστολές μέσω εξωτερικών API δεν καλύπτονται. Η αλλαγή hostname ακυρώνει τη ρύθμιση.</p>
+                    </section>
+                    <section id="iu-mail-warning">
+                        <h3>Επιβεβαίωση</h3>
+                        <label class="choice confirm"><input type="checkbox" name="confirm" value="1" autocomplete="off">
+                            <span>Επιβεβαιώνω ότι στο <b><?php echo esc_html(self::hostname()); ?></b> οι αρχικοί παραλήπτες δεν θα λαμβάνουν email μέσω WordPress, ακόμη και για παραγγελίες και επαναφορά κωδικού. <span id="iu-mail-target">Η ανακατεύθυνση στέλνει όλα τα μηνύματα και τα συνημμένα στη διεύθυνση που συμπλήρωσα.</span></span>
+                        </label>
+                    </section>
+                </div>
+                <?php iu_kit_save_bar('Αποθήκευση ρύθμισης email', 'iu_mail_submit'); ?>
             </form>
-            <script>
-            (() => {
-                const form = document.querySelector('#iu-outgoing-email form');
-                const { mode, email, confirm } = form.elements;
-                const sync = () => {
-                    email.disabled = mode.value !== 'redirect';
-                    confirm.checked = false;
-                    confirm.required = mode.value !== 'disabled';
-                    document.getElementById('iu-mail-warning').hidden = !confirm.required;
-                };
-                form.addEventListener('change', event => {
-                    if (event.target.name === 'mode') sync();
-                });
-                email.addEventListener('input', () => { confirm.checked = false; });
-                sync();
-            })();
-            </script>
         </div>
         <?php
     }

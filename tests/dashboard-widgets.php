@@ -10,6 +10,18 @@ function remove_action($hook, $callback) { $GLOBALS['removed'][$hook] = $callbac
 function current_user_can($cap) { return $GLOBALS['admin']; }
 function is_network_admin() { return $GLOBALS['network']; }
 function iu_is_istodata_user() { return $GLOBALS['staff']; }
+function admin_url($path) { return 'https://example.test/wp-admin/' . $path; }
+function wp_nonce_url($url, $action, $name) { return $url; }
+function esc_url($value) { return htmlspecialchars($value); }
+function esc_html($value) { return htmlspecialchars($value); }
+function esc_attr($value) { return htmlspecialchars($value); }
+function checked($value) { if ($value) echo ' checked'; }
+function disabled($value) { if ($value) echo ' disabled'; }
+function dashboard_markup($dashboard) {
+    ob_start();
+    iu_render_dashboard_settings($dashboard);
+    return ob_get_clean();
+}
 function get_current_screen() { return (object) array('id' => is_network_admin() ? 'dashboard-network' : 'dashboard'); }
 function get_option($key, $default = false) { return $GLOBALS['options'][$key] ?? $default; }
 function update_option($key, $value, $autoload = null) {
@@ -62,7 +74,17 @@ $input = array('visibility' => array(
     md5('fluentsmtp_reports_widget') => array('others' => '1'),
     md5('unknown') => array('others' => '0'),
 ));
+$html = dashboard_markup($d);
+verify(substr_count($html, 'role="switch"') === 2 * count($catalog), 'Staff has two switches per widget');
+verify(strpos($html, '>Διαχειριστές ISTODATA</th>') !== false && strpos($html, '>Υπόλοιποι χρήστες</th>') !== false, 'Both staff headers');
 $staff = false;
+$html = dashboard_markup($d);
+verify(strpos($html, '>Ορατότητα</th>') !== false && substr_count($html, 'role="switch"') === count($catalog), 'One client column');
+verify(strpos($html, '[istodata]') === false && strpos($html, 'Υπόλοιποι χρήστες') === false
+    && strpos($html, 'Διαχειριστές ISTODATA') === false, 'No staff controls, labels or hidden inputs');
+verify(substr_count($html, 'class="onlyMobile">Ορατότητα') === count($catalog)
+    && substr_count($html, ' — Ορατότητα"') === count($catalog), 'Mobile and accessible client labels');
+verify(substr_count($html, ' disabled') === 2, 'Restricted switches remain locked');
 $d = iu_save_dashboard_settings($d, $input);
 verify(!isset($d['visibility']['unknown']), 'Unknown ID');
 verify(iu_dashboard_visible($d, 'New.Widget', 'istodata'), 'Protected column');

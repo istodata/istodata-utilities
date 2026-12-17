@@ -1,0 +1,214 @@
+<?php
+// Lightweight controller and markup tests for roles and plugins absent from the dev site.
+define('ABSPATH', __DIR__ . '/');
+require dirname(__DIR__) . '/includes/settings-page.php';
+
+$agency = true;
+$manager = true;
+function current_user_can($cap) { return $cap === 'manage_options' && $GLOBALS['manager']; }
+$plugins = array('woocommerce/woocommerce.php', 'elementor/elementor.php');
+$settings = array('hosting'=>array('istodata_hosted'=>true));
+function iu_is_istodata_user() { return $GLOBALS['agency']; }
+function is_plugin_active($plugin) { return in_array($plugin, $GLOBALS['plugins'], true); }
+function iu_is_husky_active() { return is_plugin_active('woof'); }
+function iu_is_acf_available() { return is_plugin_active('acf'); }
+function taxonomy_exists($slug) { return $slug === 'product_brand' && !empty($GLOBALS['brands']); }
+function iu_dashboard_catalog() { return array('demo'=>'Activity'); }
+function get_option($key, $default=false) { return $key === 'istodata_utilities_settings' ? $GLOBALS['settings'] : $default; }
+function admin_url($path) { return 'https://example.test/wp-admin/' . $path; }
+function wp_unslash($value) { return $value; }
+function wp_create_nonce($action) { return 'fixture'; }
+function sanitize_key($value) { return preg_replace('/[^a-z0-9_-]/','',strtolower($value)); }
+function add_query_arg($key,$value,$url) {
+    $parts = explode('#',$url);
+    return $parts[0] . (strpos($parts[0],'?') === false?'?':'&') . "$key=$value" . (isset($parts[1])?'#'.$parts[1]:'');
+}
+function esc_attr($value) { return htmlspecialchars($value, ENT_QUOTES); }
+function esc_html($value) { return esc_attr($value); }
+function esc_url($value) { return esc_attr($value); }
+function selected($value,$current) { if ($value === $current) echo 'selected'; }
+function mobile_navigation_html($tabs,$tab) {
+    ob_start();
+    iu_kit_mobile_navigation($tabs,$tab);
+    return ob_get_clean();
+}
+function disabled($value,$expected=true,$echo=true) {
+    $s = $value === $expected ? ' disabled' : '';
+    if ($echo) echo $s;
+    return $s;
+}
+function checked($value) { if ($value) echo ' checked'; }
+function verify_navigation($ok, $label) {
+    if (!$ok) throw new RuntimeException($label);
+    ++$GLOBALS['checks'];
+}
+$checks = 0;
+define('WP_POST_REVISIONS', true);
+ob_start();
+iu_kit_render_field(array_column(iu_kit_fields(), null, 'key')['limit_post_revisions'], $settings);
+$revision_html = ob_get_clean();
+verify_navigation(strpos(strip_tags($revision_html), 'απεριόριστες αναθεωρήσεις') !== false
+    && strpos(strip_tags($revision_html), 'WP_POST_REVISIONS') === false
+    && strpos($revision_html, 'title="WP_POST_REVISIONS = true"') !== false, 'Plain revision limit and technical tooltip');
+$tabs = iu_kit_tabs();
+verify_navigation(count($tabs) === 8,'All modules');
+foreach ($tabs as $tab=>$label) {
+    parse_str(parse_url(iu_kit_url($tab),PHP_URL_QUERY), $_GET);
+    verify_navigation(iu_kit_current_tab($tabs)===$tab, 'Canonical tab ' . $tab);
+    $mobile = mobile_navigation_html($tabs,$tab);
+    verify_navigation(strpos($mobile, 'value="' . $_GET['tab'] . '" selected>') !== false, 'Mobile selection ' . $tab);
+}
+verify_navigation(strpos($mobile, 'action="' . admin_url('options-general.php') . '" method="get"') !== false
+    && strpos($mobile, 'name="page" value="istodata-utilities"') !== false
+    && strpos($mobile, 'name="tab"') !== false && strpos($mobile, 'type="submit"') !== false, 'Native GET form without JavaScript');
+verify_navigation(strpos(mobile_navigation_html($tabs,'additional'),'selected disabled>') !== false,'Legacy page allows navigating to overview');
+foreach (array('wordpress'=>'wp','additional'=>'additional','unknown'=>'home') as $slug=>$tab) {
+    $_GET = array('tab'=>$slug);
+    verify_navigation(iu_kit_current_tab($tabs)===$tab,'Legacy route ' . $slug);
+}
+$basic = $plugins;
+$plugins = array_merge($basic, array('elementor-pro/elementor-pro.php','acf','woof','wp-rocket/wp-rocket.php',
+    'sitepress-multilingual-cms/sitepress.php','complianz-gdpr/complianz-gpdr.php','metform/metform.php',
+    'litespeed-cache/litespeed-cache.php','ewww-image-optimizer/ewww-image-optimizer.php','seo-by-rankmath/rank-math.php'));
+$settings['additional']['elementor_image_gallery'] = true;
+$index = iu_kit_search_index($tabs);
+verify_navigation(count($index)===84,'81 fields, widget table, storage and email');
+verify_navigation(!array_intersect(array_column($index,'key'),array('typed_js','typed_js_wp_rocket_exclude')), 'No legacy search results on new sites');
+verify_navigation(in_array('elementor_typed_widget',array_column($index,'key'),true),'Elementor widget still searchable');
+verify_navigation(array_column($index,'label','key')['widgetTable']==='Widgets πίνακα ελέγχου','Unified widget heading');
+verify_navigation(array_column($index,'section','key')['widgetTable']==='Πίνακας ελέγχου','Distinct widget search breadcrumb');
+$settings['additional']['typed_js'] = true;
+$legacy = iu_kit_search_index($tabs);
+verify_navigation(count($legacy)===86 && in_array('typed_js_wp_rocket_exclude',array_column($legacy,'key'),true),'Legacy controls searchable on existing sites');
+ob_start();
+iu_kit_render_field(array_column(iu_kit_fields(),null,'key')['typed_js'],$settings);
+$legacy_html = ob_get_clean();
+verify_navigation(strpos($legacy_html,'>Legacy<')!==false && strpos($legacy_html,'widget Typed του Elementor')!==false,'Legacy badge and replacement');
+$all_plugins = $plugins;
+$all_fields = array_column(iu_kit_visible_fields(), null, 'key');
+foreach (array('disable_gutenberg','remove_attributes','elementor_image_gallery_post_types','remove_wc_blocks_css') as $key) {
+    verify_navigation(iu_kit_field_hint($all_fields[$key]) === '', 'No redundant text for '.$key);
+}
+verify_navigation(strpos(array_column($index,'hint','key')['remove_attributes'], 'γονική σελίδα') !== false, 'Removed hint searchable');
+verify_navigation(iu_kit_field_hint($all_fields['enable_brand_custom_order']) === '', 'Missing product brand taxonomy');
+$brands = true;
+foreach (array('enable_brand_custom_order','acf_simple_repeater','elementor_heading_group_widget','remove_block_library_css') as $key) {
+    verify_navigation(iu_kit_field_hint($all_fields[$key]) !== '', 'Active optional integration '.$key);
+}
+$plugins = array('acf','woocommerce/woocommerce.php');
+verify_navigation(iu_kit_field_hint($all_fields['enable_brand_custom_order']) === '', 'No Elementor for brands');
+verify_navigation(iu_kit_field_hint($all_fields['acf_simple_repeater']) === '', 'Standalone ACF');
+verify_navigation(strpos(iu_kit_field_hint($all_fields['typed_js']), '#typed') !== false, 'Legacy without Elementor');
+$plugins = array('elementor/elementor.php');
+$settings['additional']['elementor_simple_repeater_widget'] = true;
+$partial = array_column(iu_kit_visible_fields(), null, 'key');
+verify_navigation(iu_kit_field_hint($partial['remove_block_library_css']) === '', 'No store instructions');
+verify_navigation(iu_kit_field_hint($partial['elementor_heading_group_widget']) === '', 'No Rocket instructions');
+verify_navigation(iu_kit_field_hint($partial['elementor_simple_repeater_widget']) === '' && isset($partial['elementor_simple_repeater_widget']['notice']), 'Repeater fallback only');
+verify_navigation(strpos(iu_kit_field_hint($partial['elementor_image_gallery']), 'Dynamic Tag') === false && isset($partial['elementor_image_gallery']['notice']), 'Gallery fallback without Pro');
+define('DISALLOW_FILE_EDIT', false);
+ob_start();
+iu_kit_render_field($partial['disable_file_editing'], $settings);
+$lock_html = ob_get_clean();
+verify_navigation(strpos($lock_html, 'title="DISALLOW_FILE_EDIT = false"') !== false && strpos(strip_tags($lock_html), 'δεν επιτρέπει') !== false, 'File edit override explained');
+$brands = false;
+$plugins = $all_plugins;
+unset($settings['additional']);
+verify_navigation(array_column($index,'url','key')['documentation_url'] === iu_kit_url('host','documentation_url'), 'Guide search destination');
+$guide = array_column(iu_kit_fields(),null,'key')['documentation_url'];
+foreach (array(true,false) as $enabled) {
+    ob_start();
+    iu_kit_render_field($guide,array('hosting'=>array('istodata_hosted'=>$enabled),'dashboard'=>array('documentation_url'=>'https://legacy.test/')));
+    $markup = ob_get_clean();
+    verify_navigation(strpos($markup,'data-parent="istodata_hosted"') !== false && (strpos($markup,' hidden') === false) === $enabled, 'Guide visibility follows hosting');
+    verify_navigation(strpos($markup,'value="https://legacy.test/"') !== false, 'Guide legacy value');
+}
+$plugins = $basic;
+ob_start();
+iu_kit_render_fields('perf',$settings);
+$performance = ob_get_clean();
+verify_navigation(strpos($performance,'Cache και φόρμες')===false,'Empty section and link removed');
+$keys = array_column(iu_kit_search_index($tabs),'key');
+verify_navigation(in_array('elementor_fragment_cache',$keys,true),'Core-only cache');
+verify_navigation(!array_intersect($keys, array('elementor_atomic_interaction_breakpoints','elementor_reading_time',
+    'elementor_image_gallery','elementor_wpml_language_switcher','elementor_wpml_shortcode_widget',
+    'elementor_mobile_anim_per_element','elementor_simple_repeater_widget','rank_math_remove_categories',
+    'remove_cookiebanner','remove_wp_rocket_options','disable_wpml_css','husky_archive_assets_only')), 'Missing plugins');
+foreach (array('metform/metform.php','litespeed-cache/litespeed-cache.php','wp-rocket/wp-rocket.php','ewww-image-optimizer/ewww-image-optimizer.php') as $i=>$plugin) {
+    for ($mask=0; $mask<16; $mask++) {
+        $matrix[$mask] = $matrix[$mask] ?? array();
+        if ($mask & (1 << $i)) $matrix[$mask][] = $plugin;
+    }
+}
+foreach ($matrix as $mask=>$plugins) {
+    $keys = array_column(iu_kit_search_index(iu_kit_tabs()),'key');
+    verify_navigation(in_array('disable_metform_nonce_refresh',$keys,true) === (($mask & 3) === 3),'MetForm pair');
+    verify_navigation(in_array('disable_wp_rocket_page_cache',$keys,true) === (bool)($mask & 4),'Rocket alone');
+    verify_navigation(in_array('ewww_picture_webp_wp_rocket_lazyload',$keys,true) === (($mask & 12) === 12),'EWWW pair');
+}
+$plugins = array('acf','complianz-gdpr-premium/complianz-gpdr-premium.php');
+$links = array_column(iu_kit_search_index(iu_kit_tabs()),'url','key');
+foreach (array('acf_post_gallery','acf_simple_repeater','remove_cookiebanner') as $key) {
+    verify_navigation($links[$key] === iu_kit_url('admin',$key), 'Standalone admin field '.$key);
+}
+$plugins = $basic;
+ob_start();
+iu_kit_render_fields('woo',array('woocommerce'=>array('catalog_disable_cart_checkout'=>true)));
+$html = ob_get_clean();
+verify_navigation(substr_count($html,'data-field=')===13,'Store without HUSKY');
+verify_navigation(substr_count($html,'data-risk=')===2,'Checkout and cart warnings');
+verify_navigation(strpos($html,'husky_archive_assets_only')===false,'Missing dependency');
+verify_navigation(substr_count($html,'<section')===5,'Five store sections');
+verify_navigation(strpos($html,' checked')!==false,'Retained store preference');
+$critical = 0;
+foreach (iu_kit_visible_fields() as $field) {
+    if (empty($field['risk'])) continue;
+    ++$critical;
+    ob_start();
+    iu_kit_render_field($field, $settings);
+    $markup = ob_get_clean();
+    verify_navigation(substr_count($markup, 'dashicons-warning" aria-hidden="true"') === 1
+        && substr_count($markup, 'iu-risk-warning') === 2
+        && strpos($markup, 'screen-reader-text iu-risk-warning') !== false
+        && strpos($markup, 'data-risk="' . esc_attr($field['risk']) . '"') !== false, 'Warning and confirmation '.$field['key']);
+}
+verify_navigation($critical === 7 && substr_count($html,'dashicons-warning') === 2, 'Only critical fields show warning icons');
+$agency = false;
+$plugins = array();
+$tabs = iu_kit_tabs();
+verify_navigation(array_keys($tabs)===array('home','admin','wp','perf','mail'),'Hosted client administrator');
+verify_navigation(strpos(mobile_navigation_html($tabs,'mail'),'value="hosting"') === false,'Mobile navigation respects tab permissions');
+$_GET = array('tab'=>'mail');
+verify_navigation(iu_kit_current_tab($tabs)==='mail','Client email route');
+verify_navigation(in_array('iu-outgoing-email',array_column(iu_kit_search_index($tabs),'key'),true),'Client email search');
+$_POST['iu_next']=iu_kit_url('mail');
+verify_navigation(iu_kit_destination('admin','admin')===iu_kit_url('mail').'&iu_saved=admin','Client save and go to email');
+foreach (iu_kit_search_index($tabs) as $entry) {
+    verify_navigation(in_array($entry['tab'],$tabs,true),'Restricted search result');
+}
+foreach (array('hosting','woocommerce','elementor') as $hidden) {
+    $_GET = array('tab'=>$hidden);
+    verify_navigation(iu_kit_current_tab($tabs)==='home','Hidden route '.$hidden);
+}
+foreach (array(iu_kit_url('host'),iu_kit_url('wp').'&cleanup_storage=1','https://example.org/') as $url) {
+    $_POST['iu_next']=$url;
+    verify_navigation(iu_kit_destination('admin','admin')===iu_kit_url('admin').'&iu_saved=admin','Rejected destination');
+}
+$_POST['iu_next']=iu_kit_url('perf','disable_metform_nonce_refresh');
+verify_navigation(iu_kit_destination('wp','wp')===iu_kit_url('perf').'&iu_saved=wp','Drop hidden anchor');
+$_POST['iu_next']=iu_kit_url('perf','disable_image_sizes');
+verify_navigation(iu_kit_destination('wp','wp')===iu_kit_url('perf').'&iu_saved=wp#disable_image_sizes','Save and jump');
+$settings['hosting']['istodata_hosted']=false;
+$tabs = iu_kit_tabs();
+verify_navigation(!isset($tabs['host']),'External client cannot access hosting setup');
+foreach (array('host','hosting') as $slug) {
+    $_GET = array('tab'=>$slug);
+    verify_navigation(iu_kit_current_tab($tabs)==='home','Restricted hosting route '.$slug);
+}
+verify_navigation(!in_array('observations',array_column(iu_kit_search_index($tabs),'key'),true),'Private notes excluded from search');
+$agency = true;
+verify_navigation(isset(iu_kit_tabs()['host']),'ISTODATA administrator can configure external hosting');
+$manager = false;
+verify_navigation(!isset(iu_kit_tabs()['host']),'ISTODATA account without manage_options');
+verify_navigation(!isset(iu_kit_tabs()['mail']),'Email requires manage_options');
+echo "Settings navigation: $checks checks passed.\n";

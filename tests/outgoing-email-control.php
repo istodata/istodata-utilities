@@ -44,6 +44,8 @@ function delete_option($key) {
     $GLOBALS['saved'] = array();
     Guard::option_changed($key);
 }
+function is_plugin_active($plugin) { return false; }
+function add_query_arg($key,$value,$url) { return $url . '&' . $key . '=' . $value; }
 function admin_url($url) { return $url; }
 function wp_safe_redirect($url) { throw new RuntimeException('saved'); }
 function esc_html($s) { return htmlspecialchars($s); }
@@ -53,6 +55,7 @@ function wp_date($format, $time) { return gmdate($format, $time); }
 function wp_nonce_field(...$args) {}
 function checked($value) { if ($value) { echo 'checked'; } }
 function submit_button(...$args) {}
+require dirname(__DIR__) . '/includes/settings-page.php';
 require dirname(__DIR__) . '/includes/outgoing-email-control.php';
 
 // Upgrade from 2.24.15 with existing Kit settings and no mail control option.
@@ -84,6 +87,9 @@ function disabled() {
     check(strpos(display_guard(), 'value="disabled" checked') !== false, 'disabled selected');
 }
 disabled();
+check(strpos(display_guard(), 'Τρέχουσα κατάσταση') !== false && strpos(display_guard(), 'Αφαιρούνται οι παραλήπτες CC και BCC.') !== false, 'Current status and recipient guidance');
+check(strpos(display_guard(), 'Κενή ή μη έγκυρη διεύθυνση οδηγεί σε αποκλεισμό.') !== false, 'Warning available without JavaScript');
+check(strpos(display_guard(), 'id="iu-mail-block-help" data-active="0"') !== false, 'Inactive block hint');
 check($writes === 0 && $existing === $before && get_option(Guard::OPTION, null) === null, 'upgrade leaves mail opt-in absent and existing settings intact');
 foreach (array('block', 'redirect') as $mode) {
     submit_mode($mode, '', 'denied', '');
@@ -97,15 +103,18 @@ foreach (array('wp_mail', 'pre_wp_mail') as $hook) {
 }
 check(isset($hooks['phpmailer_init'][PHP_INT_MAX]), 'late enforcement');
 check(Guard::block(null) === true && Guard::block(false) === true, 'block short circuit');
-check(strpos(display_guard(), 'Block Emails') !== false, 'active status');
+check(strpos(display_guard(), 'Αποκλεισμός email') !== false, 'active status');
+check(strpos(display_guard(), 'iu-banner warn') !== false, 'Block status inside Email panel');
+check(strpos(display_guard(), 'id="iu-mail-block-help" data-active="1"') !== false, 'Saved block keeps its explanation');
 submit_mode('disabled', '', 'saved', '');
 disabled();
 $writes = 0;
-$address = 'qa+kit@ISTODATA.com';
-foreach (array('admin', 'staff', 'nonce') as $permission) {
+$address = 'qa+kit@sub.example.org';
+$staff = false;
+foreach (array('admin', 'nonce') as $permission) {
     $$permission = false;
     submit_mode('redirect', $address, 'denied');
-    if (!$admin || !$staff) {
+    if (!$admin) {
         check(strpos(display_guard(), '<form') === false, 'no controls');
     }
     $$permission = true;
@@ -115,14 +124,20 @@ submit_mode('redirect', $address);
 $grant = $saved;
 check($grant['expires'] >= time() + DAY_IN_SECONDS - 2 && $grant['expires'] <= time() + DAY_IN_SECONDS, '24 hours');
 check(Guard::block(null) === null && Guard::block(false) === false, 'preserve other preemptions');
-check(strpos(display_guard(), 'Redirect Emails') !== false && strpos(display_guard(), $address) !== false, 'redirect shown');
+check(strpos(display_guard(), 'Ανακατεύθυνση email') !== false && strpos(display_guard(), $address) !== false, 'redirect shown');
+check(strpos(display_guard(), 'Για νέο 24ωρο με τον ίδιο παραλήπτη') !== false, 'Renewal without editing recipient');
+check(strpos(display_guard(), 'id="iu-mail-block-help" data-active="0"') !== false, 'Redirect is not an active block');
 check($writes === 1, 'reading cannot renew');
 submit_mode('block', '', 'denied', '');
 check($saved === $grant, 'missing confirmation preserves the active mode');
-$staff = false;
+$admin = false;
 submit_mode('disabled', '', 'denied', '');
-check($saved === $grant && strpos(display_guard(), '<form') === false, 'only ISTODATA can disable');
-$staff = true;
+check($saved === $grant && strpos(display_guard(), '<form') === false, 'only managers can disable');
+$admin = true;
+check(strpos(display_guard(), '<form') !== false && strpos(display_guard(), 'Μόνο για ISTODATA') === false, 'client can manage email');
+submit_mode('disabled', '', 'saved', '');
+disabled();
+submit_mode('redirect', $address);
 $fields = array('to' => array('a@example.invalid','b@example.invalid'), 'subject' => 'receipt',
     'message' => 'body', 'attachments' => array('file'), 'embeds' => array('image'));
 $unsafe = "To: a@example.invalid\r\nCc: Last, First <b@example.invalid>,\n c@example.invalid\r bCc : d@example.invalid\nReply-TO: e@example.invalid\nResent-To: f@example.invalid";
@@ -163,13 +178,32 @@ foreach (array('expires'=>time()+90000, 'email'=>array()) as $key=>$value) {
     $saved = array($key=>$value)+$grant;
     check(Guard::block(null) === true, 'corrupt option');
 }
-foreach (array('', 'invalid', 'a@example.org', 'a@sub.istodata.com', 'a@istodata.com.fake',
+$mailer = new class {
+    public $to, $reply, $headers;
+    function clearAllRecipients() { $this->to = array(); }
+    function clearReplyTos() { $this->reply = array(); }
+    function getCustomHeaders() { return $this->headers; }
+    function clearCustomHeaders() { $this->headers = array(); }
+    function addCustomHeader($name, $value) { $this->headers[] = array($name, $value); }
+    function addAddress($value) { $this->to[] = $value; }
+    function addReplyTo($value) { $this->reply[] = $value; }
+};
+foreach (array('a@example.org', 'a@sub.istodata.com', 'qa+kit@ISTODATA.com', 'a@my-site.example.co.uk') as $valid) {
+    submit_mode('redirect', $valid);
+    check(Guard::prepare($fields)['to'] === array($valid), 'single recipient across domains');
+    $mailer->to = $mailer->reply = $fields['to'];
+    $mailer->headers = array(array('Bcc','other@example.org'), array('X-Test','ok'));
+    Guard::enforce($mailer);
+    check($mailer->to === array($valid) && $mailer->reply === array($valid), 'final address and reply-to');
+    check($mailer->headers === array(array('X-Test','ok')), 'no hidden copies');
+}
+foreach (array('', 'invalid', 'a@localhost', 'a@bad..example', 'a@-invalid.example', 'a@example.org;b@example.org',
     'a@istodata.com,b@istodata.com', "a@istodata.com\r\nBcc: b@example.org", 'a..b@istodata.com', array($address)) as $bad) {
     $saved = array('email'=>$bad) + $grant;
     check(Guard::block(null) === true, 'runtime validation');
     submit_mode('redirect', $bad);
     check($saved['email'] === '' && Guard::block(null) === true, 'save validation');
-    check(strpos(display_guard(), 'Block Emails') !== false, 'effective fail-safe');
+    check(strpos(display_guard(), 'Αποκλεισμός email') !== false, 'effective fail-safe');
 }
 $saved = $grant;
 submit_mode('block', '');

@@ -4,15 +4,23 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-function iu_metform_nonce_refresh_configured() {
-    if (!defined('METFORM_VERSION') || METFORM_VERSION !== '4.3.9'
-        || !defined('LSCWP_V')
-        || !in_array(apply_filters('litespeed_conf', 'cache'), array(true, 1, '1'), true)
-        || (defined('LITESPEED_DISABLE_ALL') && LITESPEED_DISABLE_ALL)
-        || function_exists('metrica_metform_fresh_nonces')) {
-        return false;
+function iu_metform_nonce_refresh_reason() {
+    if (!defined('METFORM_VERSION') || METFORM_VERSION !== '4.3.9') {
+        return 'Η αυτόματη ανανέωση υποστηρίζεται μόνο με MetForm 4.3.9.';
     }
+    if (!defined('LSCWP_V')
+        || !in_array(apply_filters('litespeed_conf', 'cache'), array(true, 1, '1'), true)
+        || (defined('LITESPEED_DISABLE_ALL') && LITESPEED_DISABLE_ALL)) {
+        return 'Η αυτόματη ανανέωση απαιτεί ενεργή page cache του LiteSpeed.';
+    }
+    if (function_exists('metrica_metform_fresh_nonces')) {
+        return 'Υπάρχει άλλος μηχανισμός ανανέωσης nonce.';
+    }
+    return '';
+}
 
+function iu_metform_nonce_refresh_configured() {
+    if (iu_metform_nonce_refresh_reason() !== '') return false;
     $settings = get_option('istodata_utilities_settings', array());
     return empty($settings['optimizations']['disable_metform_nonce_refresh']);
 }

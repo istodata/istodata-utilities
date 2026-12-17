@@ -1,14 +1,14 @@
 # Outgoing Email Control
 
-Open **ISTODATA Kit → WordPress → Outgoing Email Control**. Only ISTODATA users with `manage_options` can view and save these settings. The mode applies to the current WordPress site in any environment. Changing `WP_ENVIRONMENT_TYPE` has no effect.
+Open **ISTODATA Kit → Email → Έλεγχος εξερχόμενων email**. All users with `manage_options` can view and save these settings. The mode applies to the current WordPress site in any environment. Changing `WP_ENVIRONMENT_TYPE` has no effect.
 
 | Mode | Effective behavior |
 | --- | --- |
 | Disabled (default) | Kit registers no email filters or status notices. Normal delivery is possible even on a staging clone. |
 | Block Emails | Stops calls through `wp_mail()` before transport until manually changed on this host. Returns success to the caller, so a successful job or Resend result does not prove delivery. |
-| Redirect Emails | Sends to one approved `@istodata.com` mailbox for 24 hours. Replaces To and Reply-To, removes CC and BCC, and prefixes the subject with `[REDIRECTED]` once. The message and attachments go to the internal recipient. |
+| Redirect Emails | Sends to one valid email address at any domain for 24 hours. Replaces To and Reply-To, removes CC and BCC, and prefixes the subject with `[REDIRECTED]` once. The message and attachments go to the selected recipient. |
 
-Check the hostname and explicitly confirm each save of Block or Redirect. These modes interrupt real order notifications, password resets and other transactional email. Changing mode or editing the address clears confirmation. The server verifies permissions, a hostname-bound nonce and confirmation. Saving Redirect again starts a new 24-hour window. Select Disabled and save to clear the setting.
+Check the hostname and the redirect address shown in the confirmation. Explicitly confirm each save of Block or Redirect. These modes interrupt real order notifications, password resets and other transactional email. Changing mode or editing the address clears confirmation. The server verifies permissions, a hostname-bound nonce and confirmation. Saving Redirect again starts a new 24-hour window. Select Disabled and save to clear the setting.
 
 An active notice shows administrators the effective mode. Missing or invalid recipients, invalid redirect settings and expired redirects result in Block. Expiry is evaluated at send time, including in long-running jobs, without waiting for cron. The notice shows the reason for fallback or the active recipient and expiry in site time.
 

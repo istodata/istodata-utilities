@@ -164,9 +164,6 @@ function iu_save_dashboard_settings($dashboard, $input) {
     if (!current_user_can('manage_options')) {
         return $dashboard;
     }
-    if (isset($input['documentation_url']) && is_string($input['documentation_url'])) {
-        $dashboard['documentation_url'] = esc_url_raw($input['documentation_url'], array('http', 'https'));
-    }
     foreach (iu_dashboard_catalog() as $id => $title) {
         foreach (array('istodata', 'others') as $group) {
             $value = $input['visibility'][md5($id)][$group] ?? null;
@@ -178,15 +175,22 @@ function iu_save_dashboard_settings($dashboard, $input) {
     return $dashboard;
 }
 
-function iu_render_dashboard_settings($dashboard) {
+function iu_render_dashboard_settings($dashboard, $title = 'Widgets πίνακα ελέγχου') {
     $widgets = iu_dashboard_catalog();
-    $groups = array('istodata' => 'Διαχειριστές ISTODATA', 'others' => 'Υπόλοιποι χρήστες');
+    $staff = iu_is_istodata_admin();
+    $groups = $staff
+        ? array('istodata' => 'Διαχειριστές ISTODATA', 'others' => 'Υπόλοιποι χρήστες')
+        : array('others' => 'Ορατότητα');
     $refresh = wp_nonce_url(admin_url('index.php'), 'iu_refresh_widgets', 'iu_refresh_widgets');
     ?>
-    <h3>Εμφάνιση widgets</h3>
-    <p>Επιλέξτε ποια widgets μπορούν να εμφανίζονται σε κάθε ομάδα. Η τελική προβολή εξαρτάται από τα δικαιώματα και τις επιλογές οθόνης κάθε χρήστη.</p>
-    <?php if (!iu_is_istodata_admin()): ?>
-        <p class="description">Μόνο οι διαχειριστές ISTODATA μπορούν να αλλάξουν τη δική τους στήλη και τις ρυθμίσεις για Redis Cache και FluentSMTP Reports.</p>
+    <div id="widgetTable">
+    <div class="line"><h3><?php echo esc_html($title); ?></h3>
+        <span data-count="0"></span>
+        <a class="button" href="<?php echo esc_url($refresh); ?>">Ανανέωση λίστας</a>
+    </div>
+    <p>Η εμφάνιση εξαρτάται από τα δικαιώματα και τις επιλογές οθόνης κάθε χρήστη.</p>
+    <?php if (!$staff && array_filter(array_keys($widgets), 'iu_dashboard_restricted')): ?>
+        <p class="description">Μόνο οι διαχειριστές ISTODATA μπορούν να αλλάξουν τις κλειδωμένες επιλογές.</p>
     <?php endif; ?>
     <table class="widefat striped iu-widget-table">
         <thead><tr>
@@ -204,6 +208,7 @@ function iu_render_dashboard_settings($dashboard) {
                     $editable = iu_dashboard_can_edit($id, $group);
                     ?>
                     <td>
+                        <span class="onlyMobile"><?php echo esc_html($label); ?></span>
                         <?php if ($editable): ?>
                             <input type="hidden" name="<?php echo esc_attr($name); ?>" value="0">
                         <?php endif; ?>
@@ -219,6 +224,6 @@ function iu_render_dashboard_settings($dashboard) {
         <?php endforeach; ?>
         </tbody>
     </table>
-    <p><a class="button" href="<?php echo esc_url($refresh); ?>">Ανανέωση λίστας</a></p>
+    </div>
     <?php
 }
