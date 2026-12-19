@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.0.5 - 2026-12-19
+
+- Fix: Keep unrelated WP-CLI commands from advancing storage scans or changing PHP limits. Pending scans continue through WordPress cron even without page views.
+- Fix: Count each file once across storage batches, serialize competing calculations and use timezone-aware progress timestamps.
+- Fix: Preserve active storage scans during upgrades, give manual scans priority and report interrupted scheduling without discarding the last complete measurement.
+
 ## 3.0.4 - 2026-12-17
 
 - Tweak: Remove the legacy revision limit reminder and shorten the current revision status in Administration.

@@ -8,6 +8,7 @@ Run commands from the plugin repository root.
 php tests/settings-save.php
 php tests/settings-navigation.php
 php tests/settings-overview.php
+php tests/storage-worker.php
 php tests/dashboard-widgets.php
 php tests/outgoing-email-control.php
 php tests/elementor-compatibility.php

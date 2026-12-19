@@ -44,26 +44,32 @@ function iu_kit_storage_actions($allowed) {
     }
     switch ($action) {
         case 'recalc_storage':
-            iu_start_smart_storage_calculation();
+            if (!iu_start_smart_storage_calculation()) $action = 'storage_incomplete';
             break;
         case 'cleanup_storage':
-            foreach (array('used', 'files', 'database', 'last_updated', 'batch_progress', 'batch_directories',
-                'queue_status', 'queue_progress', 'used_backup') as $suffix) {
-                delete_option('iu_storage_' . $suffix);
+            $owner = iu_storage_lock();
+            if (!$owner) wp_die('Υπολογισμός σε εξέλιξη. Δοκιμάστε ξανά.', '', array('response'=>409));
+            try {
+                iu_storage_cancel_queue();
+                iu_storage_cancel_batches();
+                delete_option('iu_storage_manual_progress');
+                foreach (array('used', 'files', 'database', 'last_updated', 'queue_progress', 'used_backup') as $suffix) {
+                    delete_option('iu_storage_' . $suffix);
+                }
+                wp_cache_flush();
+            } finally {
+                iu_storage_unlock($owner);
             }
-            delete_transient('iu_queue_last_check');
-            wp_cache_flush();
             break;
         case 'trigger_queue':
-            delete_transient('iu_queue_last_check');
-            iu_process_queue_batch();
+            if (!iu_process_queue_batch()) $action = 'storage_incomplete';
             break;
         case 'clear_update_cache':
             delete_transient('iu_remote_version_' . md5(IU_GITHUB_API_URL));
             delete_site_transient('update_plugins');
             break;
         case 'direct_calc':
-            iu_direct_storage_calculation_safe();
+            if (!iu_direct_storage_calculation_safe()) $action = 'storage_incomplete';
             break;
     }
     wp_safe_redirect(add_query_arg('iu_storage_notice', $action, iu_kit_storage_url()) . '#storage');
@@ -93,7 +99,7 @@ function iu_kit_storage_status($settings) {
     }
     return array(
         'pending' => $pending,
-        'stale' => $pending && $last && current_time('timestamp') - strtotime($last . ' UTC') > 600,
+        'stale' => $pending && $last && time() - iu_storage_time($queue, 'last_processed') > 600,
         'index' => $index,
         'percent' => min(100, max(0, $percent)),
         'summary' => $bytes > 0 ? iu_format_bytes($used) . ' από ' . number_format_i18n($limit, 1) .
@@ -115,6 +121,7 @@ function iu_kit_storage_button($action, $label, $risk = '') {
 function iu_kit_storage($settings) {
     $state = iu_kit_storage_status($settings);
     $messages = array(
+        'storage_incomplete' => 'Η εργασία δεν επιβεβαιώθηκε. Ελέγξτε την πρόοδο και τον προγραμματισμό του WordPress.',
         'recalc_storage' => 'Ζητήθηκε επανυπολογισμός χώρου.',
         'direct_calc' => 'Ζητήθηκε άμεσος υπολογισμός χώρου.',
         'cleanup_storage' => 'Έγινε εκκαθάριση μετρήσεων και object cache.',

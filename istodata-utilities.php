@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 3.0.4
+Version: 3.0.5
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,11 +11,12 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '3.0.4');
+define('IU_PLUGIN_VERSION', '3.0.5');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
 require_once IU_PLUGIN_PATH . 'includes/settings-runtime.php';
+require_once IU_PLUGIN_PATH . 'includes/storage-worker.php';
 add_action('plugins_loaded', 'iu_kit_apply_revision_limit', PHP_INT_MAX);
 
 require_once IU_PLUGIN_PATH . 'includes/outgoing-email-control.php';
@@ -387,10 +388,17 @@ require_once IU_PLUGIN_PATH . 'includes/dashboard-widgets.php';
 // Deactivation hook to clean up cron job
 register_deactivation_hook(__FILE__, 'iu_deactivate');
 function iu_deactivate() {
+    // Invalidate any in-flight scan before clearing the plugin's state.
+    $owner = iu_storage_lease();
+    if ($owner !== null) iu_storage_unlock($owner);
+
     // Clear scheduled cron jobs
     wp_clear_scheduled_hook('iu_weekly_storage_recalc');
     wp_clear_scheduled_hook('iu_storage_calculation_batch');
     
+    wp_clear_scheduled_hook('iu_storage_queue_continue');
+    delete_option('iu_storage_manual_progress');
+
     // Clean up ALL plugin storage data completely
     delete_option('iu_storage_used');
     delete_option('iu_storage_last_updated');
@@ -1827,11 +1835,11 @@ function iu_start_smart_storage_calculation() {
     if ($estimated_files <= $direct_calculation_limit) {
         // Small site - use direct calculation
         error_log("ISTODATA Utilities: Using direct calculation for ~{$estimated_files} files");
-        iu_direct_storage_calculation_safe();
+        return iu_direct_storage_calculation_safe();
     } else {
         // Large site - use queue system
         error_log("ISTODATA Utilities: Using queue system for ~{$estimated_files} files");
-        iu_start_queue_storage_calculation();
+        return iu_start_queue_storage_calculation();
     }
 }
 
@@ -1904,52 +1912,23 @@ function iu_quick_file_count_estimate($directory) {
 // Safe direct calculation for smaller sites
 function iu_direct_storage_calculation_safe() {
     if (!iu_kit_storage_enabled()) return;
-    // Preserve current cached value during calculation
-    $current_cached = get_option('iu_storage_used', false);
-    if ($current_cached !== false) {
-        update_option('iu_storage_used_backup', $current_cached);
-    }
-    
-    // Set conservative limits for shared environment
-    @ini_set('max_execution_time', 180); // 3 minutes
-    @ini_set('memory_limit', '512M');
-    
-    $total_size = 0;
-    $directories = array(
-        ABSPATH . 'wp-admin',
-        ABSPATH . 'wp-content', 
-        ABSPATH . 'wp-includes'
-    );
-    
-    $start_time = time();
-    $max_time = 150; // 2.5 minutes to leave buffer
-    
+    if (!($owner = iu_storage_lock())) return false;
     try {
-        foreach ($directories as $directory) {
-            if (!is_dir($directory)) {
-                continue;
-            }
-            
-            // Check time limit
-            if ((time() - $start_time) > $max_time) {
-                // Time limit approaching, fall back to queue system
-                error_log('ISTODATA Utilities: Direct calculation taking too long, switching to queue');
-                iu_start_queue_storage_calculation();
-                return;
-            }
-            
-            $total_size += iu_get_directory_size($directory);
+        if (iu_storage_manual_active()) return false;
+        iu_storage_cancel_queue();
+        iu_storage_cancel_batches();
+        $deadline = iu_storage_deadline(150);
+        $total = 0;
+        foreach (iu_storage_directories() as $directory) {
+            $total += iu_get_directory_size($directory, $deadline);
         }
-        
-        // Save results with full breakdown
-        $result = iu_store_storage_calculation($total_size);
-        
-        error_log('ISTODATA Utilities: Direct calculation completed. Files: ' . iu_format_bytes($total_size) . ', Database: ' . iu_format_bytes($result['database']) . ', Total: ' . iu_format_bytes($result['total']));
-        
+        return iu_storage_publish($owner, $total);
     } catch (Exception $e) {
-        error_log('ISTODATA Utilities: Direct calculation failed, falling back to queue: ' . $e->getMessage());
-        iu_start_queue_storage_calculation();
+        error_log('ISTODATA Kit: direct calculation failed, switching to queue. ' . $e->getMessage());
+    } finally {
+        iu_storage_unlock($owner);
     }
+    return iu_start_queue_storage_calculation();
 }
 
 // Legacy function - now redirects to background processing
@@ -1965,7 +1944,7 @@ function iu_calculate_storage_usage() {
     return 0; // Return 0 while calculation starts
 }
 
-function iu_get_directory_size($directory) {
+function iu_get_directory_size($directory, $deadline = null) {
     $size = 0;
     
     if (!is_dir($directory)) {
@@ -1979,11 +1958,13 @@ function iu_get_directory_size($directory) {
         );
         
         foreach ($iterator as $file) {
+            if ($deadline !== null && microtime(true) >= $deadline) throw new RuntimeException('Direct scan budget exhausted');
             if ($file->isFile()) {
                 $size += $file->getSize();
             }
         }
     } catch (Exception $e) {
+        if ($deadline !== null) throw $e;
         // If there's an error reading a directory, skip it
         error_log('ISTODATA Utilities: Error reading directory ' . $directory . ': ' . $e->getMessage());
     }
@@ -2024,33 +2005,21 @@ function iu_get_database_size() {
 }
 
 // Store complete storage calculation results
-function iu_store_storage_calculation($files_raw_bytes, $database_bytes = null) {
-    // Calculate database size if not provided
-    if ($database_bytes === null) {
-        $database_bytes = iu_get_database_size();
-    }
-    
-    // Calculate files with dynamic overhead
-    $overhead_multiplier = iu_calculate_overhead_multiplier($files_raw_bytes);
-    $files_with_overhead = $files_raw_bytes * $overhead_multiplier;
-    
-    // Calculate total
-    $total = $files_with_overhead + $database_bytes;
-    
-    // Store all values
-    update_option('iu_storage_files', $files_with_overhead);
-    update_option('iu_storage_database', $database_bytes);
-    update_option('iu_storage_used', $total);
-    update_option('iu_storage_last_updated', current_time('mysql'));
-    
-    // Clean up backup
-    delete_option('iu_storage_used_backup');
-    
+function iu_storage_measurements($bytes, $database) {
+    $files = $bytes * iu_calculate_overhead_multiplier($bytes);
     return array(
-        'files_raw' => $files_raw_bytes,
-        'files_with_overhead' => $files_with_overhead,
-        'database' => $database_bytes,
-        'total' => $total
+        'iu_storage_files'=>$files, 'iu_storage_database'=>$database,
+        'iu_storage_used'=>$files + $database, 'iu_storage_last_updated'=>current_time('mysql')
+    );
+}
+
+function iu_store_storage_calculation($files_raw_bytes, $database_bytes = null) {
+    $values = iu_storage_measurements($files_raw_bytes, $database_bytes ?? iu_get_database_size());
+    foreach ($values as $key => $value) update_option($key, $value);
+    delete_option('iu_storage_used_backup');
+    return array(
+        'files_raw'=>$files_raw_bytes, 'files_with_overhead'=>$values['iu_storage_files'],
+        'database'=>$values['iu_storage_database'], 'total'=>$values['iu_storage_used']
     );
 }
 
@@ -2745,443 +2714,35 @@ function iu_recalculate_storage_cron() {
 add_action('iu_storage_calculation_batch', 'iu_process_storage_batch');
 function iu_start_batch_storage_calculation() {
     if (!iu_kit_storage_enabled()) return;
-    // Clear any existing data
-    delete_option('iu_storage_used');
-    delete_option('iu_storage_last_updated');
-    delete_option('iu_storage_batch_progress');
-    
-    // Initialize directories to scan
-    $directories = array(
-        ABSPATH . 'wp-admin',
-        ABSPATH . 'wp-content', 
-        ABSPATH . 'wp-includes'
-    );
-    
-    // Store directories and initialize progress
-    update_option('iu_storage_batch_directories', $directories);
-    update_option('iu_storage_batch_progress', array(
-        'total_size' => 0,
-        'current_dir_index' => 0,
-        'current_dir_position' => 0,
-        'status' => 'processing'
-    ));
-    
-    // Schedule first batch
-    if (!wp_next_scheduled('iu_storage_calculation_batch')) {
-        wp_schedule_single_event(time() + 5, 'iu_storage_calculation_batch');
+    if (!($owner = iu_storage_lock())) return false;
+    try {
+        if (iu_storage_manual_active()) return false;
+        iu_storage_cancel_queue();
+        iu_storage_cancel_batches();
+        update_option('iu_storage_batch_directories', iu_storage_directories(), false);
+        update_option('iu_storage_batch_progress', array(
+            'total_size'=>0, 'current_dir_index'=>0, 'current_dir_position'=>0,
+            'status'=>'processing', 'job_id'=>wp_generate_uuid4()
+        ), false);
+        return iu_storage_schedule('iu_storage_calculation_batch');
+    } finally {
+        iu_storage_unlock($owner);
     }
 }
 
-function iu_process_storage_batch() {
-    if (!iu_kit_storage_enabled()) return;
-    // Safety: increase time and memory limits but don't fail if they can't be set
-    @ini_set('max_execution_time', 300); // 5 minutes
-    @ini_set('memory_limit', '512M');
-    
-    $directories = get_option('iu_storage_batch_directories', array());
-    $progress = get_option('iu_storage_batch_progress', array());
-    
-    if (empty($directories) || empty($progress) || $progress['status'] !== 'processing') {
-        return; // Already completed or invalid state
-    }
-    
-    $start_time = time();
-    $max_execution_time = 240; // 4 minutes to leave buffer
-    $batch_size = 1000; // Process 1000 files per batch
-    $processed_files = 0;
-    
-    $current_dir_index = $progress['current_dir_index'];
-    $current_dir_position = $progress['current_dir_position'];
-    $total_size = $progress['total_size'];
-    
-    // Process current directory
-    if ($current_dir_index < count($directories)) {
-        $directory = $directories[$current_dir_index];
-        
-        if (is_dir($directory)) {
-            try {
-                $iterator = new RecursiveIteratorIterator(
-                    new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS),
-                    RecursiveIteratorIterator::LEAVES_ONLY
-                );
-                
-                $file_count = 0;
-                foreach ($iterator as $file) {
-                    // Skip to our current position
-                    if ($file_count < $current_dir_position) {
-                        $file_count++;
-                        continue;
-                    }
-                    
-                    if ($file->isFile()) {
-                        $total_size += $file->getSize();
-                        $processed_files++;
-                        
-                        // Check if we should take a break
-                        if ($processed_files >= $batch_size || (time() - $start_time) >= $max_execution_time) {
-                            break;
-                        }
-                    }
-                    $file_count++;
-                }
-                
-                // Update position
-                $current_dir_position = $file_count;
-                
-                // Check if directory is complete
-                if ($processed_files < $batch_size && (time() - $start_time) < $max_execution_time) {
-                    // Directory completed, move to next
-                    $current_dir_index++;
-                    $current_dir_position = 0;
-                }
-                
-            } catch (Exception $e) {
-                // Skip problematic directory and move to next
-                error_log('ISTODATA Utilities: Error processing directory ' . $directory . ': ' . $e->getMessage());
-                $current_dir_index++;
-                $current_dir_position = 0;
-            }
-        } else {
-            // Directory doesn't exist, skip to next
-            $current_dir_index++;
-            $current_dir_position = 0;
-        }
-    }
-    
-    // Update progress
-    $progress = array(
-        'total_size' => $total_size,
-        'current_dir_index' => $current_dir_index,
-        'current_dir_position' => $current_dir_position,
-        'status' => ($current_dir_index >= count($directories)) ? 'completed' : 'processing'
-    );
-    
-    update_option('iu_storage_batch_progress', $progress);
-    
-    if ($progress['status'] === 'completed') {
-        // Calculation complete - store with full breakdown
-        $result = iu_store_storage_calculation($total_size);
-        
-        // Clean up batch data
-        delete_option('iu_storage_batch_progress');
-        delete_option('iu_storage_batch_directories');
-        
-        error_log('ISTODATA Utilities: Storage calculation completed. Files: ' . iu_format_bytes($total_size) . ', Database: ' . iu_format_bytes($result['database']) . ', Total: ' . iu_format_bytes($result['total']));
-    } else {
-        // Schedule next batch with a small delay to prevent overload
-        wp_schedule_single_event(time() + 10, 'iu_storage_calculation_batch');
-    }
-}
-
-// AJAX handler for manual batch calculation
+// Preserve the original AJAX request and response fields. Only continue
+// the server's last acknowledged position for the same administrator.
 add_action('wp_ajax_iu_manual_batch_calc', 'iu_handle_manual_batch_calc');
 function iu_handle_manual_batch_calc() {
     if (!current_user_can('manage_options') || !iu_is_istodata_user() || !iu_kit_storage_enabled()) {
         wp_send_json_error('Δεν έχετε πρόσβαση στη φιλοξενία.', 403);
     }
-    // Verify nonce
-    if (!is_string($_POST['nonce'] ?? null) || !wp_verify_nonce($_POST['nonce'], 'iu_manual_batch')) {
-        wp_die('Security check failed');
-    }
-    
-    // Get parameters
-    $dir_index = intval($_POST['dir_index']);
-    $dir_position = intval($_POST['dir_position']);
-    $total_size = intval($_POST['total_size']);
-    
-    // Set safe limits
-    @ini_set('max_execution_time', 60); // 1 minute per batch
-    @ini_set('memory_limit', '256M');
-    
-    $directories = array(
-        ABSPATH . 'wp-admin',
-        ABSPATH . 'wp-content', 
-        ABSPATH . 'wp-includes'
+    check_ajax_referer('iu_manual_batch', 'nonce');
+    $result = iu_storage_manual_step(
+        (int) ($_POST['dir_index'] ?? -1), (int) ($_POST['dir_position'] ?? -1), (int) ($_POST['total_size'] ?? -1)
     );
-    
-    $start_time = time();
-    $max_execution_time = 50; // 50 seconds to leave buffer
-    $batch_size = 1000; // Process 1000 files per batch
-    $processed_files = 0;
-    
-    try {
-        // Process current directory
-        if ($dir_index < count($directories)) {
-            $directory = $directories[$dir_index];
-            
-            if (is_dir($directory)) {
-                $iterator = new RecursiveIteratorIterator(
-                    new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS),
-                    RecursiveIteratorIterator::LEAVES_ONLY
-                );
-                
-                $file_count = 0;
-                foreach ($iterator as $file) {
-                    // Skip to our current position
-                    if ($file_count < $dir_position) {
-                        $file_count++;
-                        continue;
-                    }
-                    
-                    if ($file->isFile()) {
-                        $total_size += $file->getSize();
-                        $processed_files++;
-                        
-                        // Check if we should take a break
-                        if ($processed_files >= $batch_size || (time() - $start_time) >= $max_execution_time) {
-                            break;
-                        }
-                    }
-                    $file_count++;
-                }
-                
-                // Update position
-                $dir_position = $file_count;
-                
-                // Check if directory is complete
-                if ($processed_files < $batch_size && (time() - $start_time) < $max_execution_time) {
-                    // Directory completed, move to next
-                    $dir_index++;
-                    $dir_position = 0;
-                }
-            } else {
-                // Directory doesn't exist, skip to next
-                $dir_index++;
-                $dir_position = 0;
-            }
-        }
-        
-        // Check if all directories are complete
-        $completed = ($dir_index >= count($directories));
-        
-        if ($completed) {
-            // Save final results with full breakdown
-            iu_store_storage_calculation($total_size);
-            
-            // Clear any existing batch data
-            delete_option('iu_storage_batch_progress');
-            delete_option('iu_storage_batch_directories');
-        }
-        
-        wp_send_json_success(array(
-            'dir_index' => $dir_index,
-            'dir_position' => $dir_position,
-            'total_size' => $total_size,
-            'formatted_size' => iu_format_bytes($total_size),
-            'completed' => $completed
-        ));
-        
-    } catch (Exception $e) {
-        wp_send_json_error('Σφάλμα: ' . $e->getMessage());
-    }
-}
-
-// ========================================================================
-// NEW QUEUE-BASED STORAGE CALCULATION SYSTEM (Cron-Independent)
-// ========================================================================
-
-// Start queue-based storage calculation
-function iu_start_queue_storage_calculation() {
-    if (!iu_kit_storage_enabled()) return;
-    // Preserve current cached value during calculation
-    $current_cached = get_option('iu_storage_used', false);
-    if ($current_cached !== false) {
-        update_option('iu_storage_used_backup', $current_cached);
-    }
-    
-    // Clear batch data but keep storage_used for now
-    delete_option('iu_storage_batch_progress');
-    delete_option('iu_storage_batch_directories');
-    
-    // Initialize queue
-    $queue_data = array(
-        'status' => 'pending',
-        'directories' => array(
-            ABSPATH . 'wp-admin',
-            ABSPATH . 'wp-content', 
-            ABSPATH . 'wp-includes'
-        ),
-        'current_dir_index' => 0,
-        'current_dir_position' => 0,
-        'total_size' => 0,
-        'started_at' => current_time('mysql'),
-        'last_processed' => current_time('mysql')
-    );
-    
-    update_option('iu_storage_queue_status', $queue_data);
-    
-    // Process first batch immediately if possible
-    iu_maybe_process_queue_batch();
-}
-
-// Auto-trigger function that runs on various WordPress hooks
-function iu_maybe_process_queue_batch() {
-    $queue_data = get_option('iu_storage_queue_status', false);
-    
-    // No queue or already completed
-    if (!$queue_data || $queue_data['status'] !== 'pending' || !iu_kit_storage_enabled()) {
-        return;
-    }
-    
-    // Check if we should process (avoid too frequent processing)
-    $last_check = get_transient('iu_queue_last_check');
-    $last_processed = strtotime($queue_data['last_processed']);
-    $time_since_last = time() - $last_processed;
-    
-    // If last check was recent AND last processing was less than 30 seconds ago, skip
-    if ($last_check && $time_since_last < 30) {
-        return;
-    }
-    
-    // Set transient to prevent frequent checks (5 seconds for faster processing)
-    set_transient('iu_queue_last_check', time(), 5);
-    
-    // A queue that has been pending for over an hour cannot safely be resumed in
-    // this request. Clear it and stop here; restarting it would immediately
-    // re-enter this flow through iu_start_queue_storage_calculation().
-    $started_time = strtotime($queue_data['started_at']);
-    if ((time() - $started_time) > 3600) {
-        delete_option('iu_storage_queue_status');
-        delete_transient('iu_queue_last_check');
-        error_log('ISTODATA Utilities: Cleared stale storage queue job after one hour.');
-        return;
-    }
-    
-    // Process batch
-    iu_process_queue_batch();
-}
-
-// Process one batch from the queue
-function iu_process_queue_batch() {
-    if (!iu_kit_storage_enabled()) return;
-    $queue_data = get_option('iu_storage_queue_status', false);
-    
-    if (!$queue_data || $queue_data['status'] !== 'pending') {
-        return;
-    }
-    
-    // Debug logging
-    error_log('ISTODATA Utilities: Processing queue batch - dir ' . $queue_data['current_dir_index'] . ', pos ' . $queue_data['current_dir_position'] . ', size ' . $queue_data['total_size']);
-    
-    // Safety limits
-    @ini_set('max_execution_time', 60);
-    @ini_set('memory_limit', '256M');
-    
-    $start_time = time();
-    $max_execution_time = 45; // 45 seconds to leave buffer
-    $batch_size = 500; // Smaller batches for auto-processing
-    $processed_files = 0;
-    
-    $directories = $queue_data['directories'];
-    $current_dir_index = $queue_data['current_dir_index'];
-    $current_dir_position = $queue_data['current_dir_position'];
-    $total_size = $queue_data['total_size'];
-    
-    try {
-        // Process current directory
-        if ($current_dir_index < count($directories)) {
-            $directory = $directories[$current_dir_index];
-            
-            if (is_dir($directory)) {
-                $iterator = new RecursiveIteratorIterator(
-                    new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS),
-                    RecursiveIteratorIterator::LEAVES_ONLY
-                );
-                
-                $file_count = 0;
-                foreach ($iterator as $file) {
-                    // Skip to our current position
-                    if ($file_count < $current_dir_position) {
-                        $file_count++;
-                        continue;
-                    }
-                    
-                    if ($file->isFile()) {
-                        $total_size += $file->getSize();
-                        $processed_files++;
-                        
-                        // Check if we should take a break
-                        if ($processed_files >= $batch_size || (time() - $start_time) >= $max_execution_time) {
-                            break;
-                        }
-                    }
-                    $file_count++;
-                }
-                
-                // Update position
-                $current_dir_position = $file_count;
-                
-                // Check if directory is complete
-                if ($processed_files < $batch_size && (time() - $start_time) < $max_execution_time) {
-                    // Directory completed, move to next
-                    $current_dir_index++;
-                    $current_dir_position = 0;
-                }
-            } else {
-                // Directory doesn't exist, skip to next
-                $current_dir_index++;
-                $current_dir_position = 0;
-            }
-        }
-        
-        // Update queue status
-        if ($current_dir_index >= count($directories)) {
-            // Calculation complete - store with full breakdown
-            $result = iu_store_storage_calculation($total_size);
-            delete_option('iu_storage_queue_status');
-            
-            error_log('ISTODATA Utilities: Queue-based storage calculation completed. Files: ' . iu_format_bytes($total_size) . ', Database: ' . iu_format_bytes($result['database']) . ', Total: ' . iu_format_bytes($result['total']));
-        } else {
-            // Update progress
-            $queue_data['current_dir_index'] = $current_dir_index;
-            $queue_data['current_dir_position'] = $current_dir_position;
-            $queue_data['total_size'] = $total_size;
-            $queue_data['last_processed'] = current_time('mysql');
-            
-            update_option('iu_storage_queue_status', $queue_data);
-        }
-        
-    } catch (Exception $e) {
-        error_log('ISTODATA Utilities: Queue batch error: ' . $e->getMessage());
-        
-        // Skip problematic directory and continue
-        $queue_data['current_dir_index'] = $current_dir_index + 1;
-        $queue_data['current_dir_position'] = 0;
-        $queue_data['last_processed'] = current_time('mysql');
-        
-        update_option('iu_storage_queue_status', $queue_data);
-    }
-}
-
-// Hook the queue processor to various WordPress actions for auto-execution
-add_action('wp_loaded', 'iu_maybe_process_queue_batch');
-add_action('admin_init', 'iu_maybe_process_queue_batch');
-add_action('wp_ajax_heartbeat', 'iu_maybe_process_queue_batch');
-add_action('admin_head', 'iu_maybe_process_queue_batch');
-add_action('wp_head', 'iu_maybe_process_queue_batch');
-add_action('admin_footer', 'iu_maybe_process_queue_batch');
-
-// Also hook to AJAX actions to process during AJAX requests
-add_action('wp_ajax_nopriv_heartbeat', 'iu_maybe_process_queue_batch');
-
-// Add a direct trigger for the settings page to ensure processing
-add_action('load-settings_page_istodata-utilities', 'iu_force_queue_check');
-
-function iu_force_queue_check() {
-    // Force check queue without transient restriction
-    $queue_data = get_option('iu_storage_queue_status', false);
-    
-    if ($queue_data && $queue_data['status'] === 'pending') {
-        // Check if queue hasn't been processed for more than 1 minute
-        $last_processed = strtotime($queue_data['last_processed']);
-        $time_since_last = time() - $last_processed;
-        
-        if ($time_since_last > 60) {
-            // Clear the transient to allow immediate processing
-            delete_transient('iu_queue_last_check');
-            iu_process_queue_batch();
-        }
-    }
+    if (!$result) wp_send_json_error('Ο υπολογισμός διακόπηκε. Δοκιμάστε ξανά.', 409);
+    wp_send_json_success($result);
 }
 
 // ==========================================

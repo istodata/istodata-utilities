@@ -2,6 +2,9 @@
 // Render the real overview against isolated WordPress and integration fixtures.
 define('ABSPATH', __DIR__ . '/');
 define('GB_IN_BYTES', 1073741824);
+function add_action() {}
+function wp_timezone() { return new DateTimeZone('UTC'); }
+require dirname(__DIR__) . '/includes/storage-worker.php';
 require dirname(__DIR__) . '/includes/settings-page.php';
 function is_plugin_active($plugin) { return true; }
 function iu_is_acf_available() { return true; }
