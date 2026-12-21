@@ -82,6 +82,9 @@ function iu_kit_gallery_types() {
 function iu_kit_field_value($field, $settings) {
     $key = $field['key'];
     $value = $settings[$field['group']][$key] ?? null;
+    if ($key === 'image_format_cache') {
+        return !empty($value) || (bool) get_option('iu_image_recovery');
+    }
     if ($key === 'limit_post_revisions') {
         return !empty($value) && !empty($settings['optimizations']['revision_limit_confirmed']);
     }
@@ -244,12 +247,90 @@ window.addEventListener("load", () =&gt; {
         <?php
 }
 
+// Use configured URLs only. A different media host or nonstandard layout needs manual review.
+function iu_kit_image_scope($home, $uploads) {
+    $host = strtolower((string) wp_parse_url($home, PHP_URL_HOST));
+    $base = rtrim($uploads['baseurl'] ?? '', '/');
+    if (!empty($uploads['error']) || !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) ||
+        strpos($host, '.') === false || filter_var($host, FILTER_VALIDATE_IP) ||
+        !in_array(strtolower(rtrim($home, '/')), array('https://' . $host, 'http://' . $host), true) ||
+        !in_array($base, array('https://' . $host . '/wp-content/uploads', 'http://' . $host . '/wp-content/uploads'), true)) {
+        return array();
+    }
+    return array($host, wp_parse_url($base, PHP_URL_PATH) . '/');
+}
+
+function iu_kit_image_guide() {
+    $plugin = iu_image_optimizer();
+    $scope = is_multisite() ? array() : iu_kit_image_scope(home_url(), wp_get_upload_dir());
+    ?>
+    <details class="iu-cdn-guide">
+        <summary>Οδηγίες ρύθμισης Cloudflare</summary>
+        <p>Το Kit προτείνει έκφραση για το πεδίο <strong>Edit expression</strong>. Εσείς εφαρμόζετε τον κανόνα στο Cloudflare. Μην τον εφαρμόσετε σε προστατευμένο ιστότοπο ή σε ιδιωτικά αρχεία.</p>
+        <h4>1. Ελέγξτε την εμβέλεια</h4>
+        <p>Ελέγξτε όλες τις εικόνες που επηρεάζουν οι κανόνες του server, ακόμη και εκτός της επιλεγμένης εμβέλειας. Αν η απόκριση εξαρτάται από σύνδεση, cookies ή παραμέτρους URL, κρατήστε το Kit ανενεργό και το CDN σε BYPASS.</p>
+        <?php if ($scope): ?>
+            <div class="iu-cdn-builder" data-host="<?php echo esc_attr($scope[0]); ?>" data-path="<?php echo esc_attr($scope[1]); ?>">
+                <p>Πηγή εικόνων <code dir="ltr"><?php echo esc_html($scope[0] . $scope[1]); ?></code></p>
+                <label for="iu-cdn-mode">Ποιες εικόνες καλύπτει ο κανόνας;</label>
+                <select id="iu-cdn-mode" autocomplete="off">
+                    <option value="uploads" selected>Όλα τα JPG, JPEG και PNG</option>
+                    <option value="files">Συγκεκριμένες δημόσιες εικόνες</option>
+                </select>
+                <div id="iu-cdn-files" hidden>
+                    <label for="iu-cdn-paths">Δημόσιες εικόνες JPG, JPEG ή PNG</label>
+                    <p id="iu-cdn-help">Μία διεύθυνση URL ή διαδρομή ανά γραμμή, χωρίς παραμέτρους. Χρησιμοποιήστε το αρχικό αρχείο, όχι το AVIF ή WebP. Η λίστα μένει στον browser και δεν αποθηκεύεται στο Kit.</p>
+                    <textarea id="iu-cdn-paths" dir="ltr" rows="3" autocomplete="off" spellcheck="false" aria-describedby="iu-cdn-help" placeholder="<?php echo esc_attr($scope[1] . '2026/12/photo.jpg'); ?>"></textarea>
+                </div>
+                <p id="iu-cdn-wide"><strong>Προσοχή!</strong> Ο κανόνας καλύπτει όλα τα JPG, JPEG και PNG στα uploads, σε κάθε υποφάκελο, ακόμη και όσα θα προστεθούν στο μέλλον. Χρησιμοποιήστε τον μόνο αν όλα είναι δημόσια.</p>
+                <p>Η έκφραση παράγεται αυτόματα για URL χωρίς παραμέτρους. Οι υπόλοιπες αιτήσεις χρειάζονται ξεχωριστό έλεγχο. Η εξαίρεση από αυτόν τον κανόνα δεν επιβάλλει BYPASS.</p>
+                <strong>Προτεινόμενη έκφραση</strong>
+                <pre id="iu-cdn-expression" dir="ltr" tabindex="0" hidden></pre>
+                <button type="button" class="button" id="iu-cdn-copy" disabled>Αντιγραφή έκφρασης</button>
+                <p id="iu-cdn-result" role="status" aria-live="polite"></p>
+                <noscript>Η δημιουργία έκφρασης απαιτεί JavaScript.</noscript>
+            </div>
+        <?php else: ?>
+            <p>Δεν δημιουργήθηκε έκφραση. Ελέγξτε το hostname και τη διαδρομή μεταφορτώσεων. Απαιτείται τυπική εγκατάσταση ενός ιστοτόπου με τοπικά uploads.</p>
+        <?php endif; ?>
+        <h4>2. Ετοιμάστε το Cache Rule</h4>
+        <p>Στη σωστή ζώνη επιλέξτε <strong>Caching → Cache Rules → Create rule → Custom filter expression → Edit expression</strong>. Ελέγξτε και επικολλήστε την έκφραση. Κρατήστε τον κανόνα ανενεργό μέχρι να ελέγξετε τον server.</p>
+        <ul>
+            <li>Cache eligibility → <strong>Eligible for cache</strong></li>
+            <li>Vary → Default behavior → <strong>Bypass caching</strong></li>
+            <li>Per header configuration → <code>accept</code> → <strong>Use raw header values</strong></li>
+            <li><code>accept-encoding</code> → <strong>Normalize values</strong></li>
+        </ul>
+        <p>Ελέγξτε τη σειρά των κανόνων. Το παραπάνω Bypass αφορά άγνωστα πεδία του Vary. Δεν προστατεύει αν λείπει ολόκληρο το Vary.</p>
+        <h4>3. Ρυθμίστε τον server με ενεργό BYPASS</h4>
+        <p>Κρατήστε αντίγραφα των .htaccess. Εφαρμόστε προσωρινό BYPASS και στοχευμένο purge σε όλες τις επηρεαζόμενες διαδρομές. Επιβεβαιώστε ότι δεν επιστρέφεται παλιό HIT.</p>
+        <?php if (!$plugin || $plugin === 'multiple'): ?>
+            <p><strong>Ενεργοποιήστε μόνο ένα από τα δύο υποστηριζόμενα plugins.</strong> Ακολουθήστε τα αντίστοιχα βήματα.</p>
+        <?php endif; ?>
+        <?php if ($plugin !== IU_IMAGE_CF): ?>
+            <p><strong>CompressX 0.9.40 · LiteSpeed</strong> — Use rewrite rule, AVIF ON, WebP OFF, χωρίς παλιά WebP. Αφήστε το Remove private OFF. Ενεργοποιήστε και αποθηκεύστε τη ρύθμιση στο Kit. Ελέγξτε το Vary στη ρίζα και μετά επιλέξτε Remove private ON στο CompressX. Ελέγξτε το ανοικτό IfModule και τις αποκρίσεις του LiteSpeed.</p>
+        <?php endif; ?>
+        <?php if ($plugin !== IU_IMAGE_CX): ?>
+            <p><strong>Converter for Media Free 6.7.5</strong> — Επιλέξτε WebP μέσω .htaccess, χωρίς σύνδεση CDN στο plugin. Ενεργοποιήστε και αποθηκεύστε τη ρύθμιση στο Kit. Ελέγξτε όλο το FilesMatch του wp-content, ακόμη και εικόνες χωρίς WebP. Δεν πρέπει να παραμένουν private ή X-LiteSpeed-Cache-Control: no-cache.</p>
+        <?php endif; ?>
+        <h4>4. Ελέγξτε την παράδοση</h4>
+        <p>Πριν άρετε το BYPASS, επιβεβαιώστε δημόσια απόκριση με ακριβώς ένα Accept στο Vary, σωστό Content-Type και σωστό αρχείο. Ενεργοποιήστε τον κανόνα μόνο για τις ελεγμένες εικόνες, άρετε το BYPASS εκεί και κάντε στοχευμένο purge.</p>
+        <p>Στο ίδιο URL κάντε δύο GET με υποστήριξη AVIF ή WebP και δύο χωρίς αυτήν. Ελέγξτε χωριστά για κάθε μορφή <strong>CF-Cache-Status MISS → HIT</strong>. Αν αναμειχθούν οι μορφές ή λείπει το Vary, επαναφέρετε αμέσως BYPASS και κάντε purge.</p>
+        <h4>Απενεργοποίηση</h4>
+        <p>Πρώτα BYPASS και purge. Στο CompressX επαναφέρετε το Remove private σε OFF και ελέγξτε private και Vary πριν το Kit OFF. Στον Converter αφήστε ενεργό το .htaccess και αποθηκεύστε Kit OFF. Επιβεβαιώστε την επιστροφή των ιδιωτικών headers και του Vary πριν αφαιρέσετε τον κανόνα και επαναφέρετε την προηγούμενη πολιτική cache.</p>
+    </details>
+    <?php
+}
+
 function iu_kit_render_field($field, $settings) {
     $key = $field['key'];
     $type = $field['type'];
     $value = iu_kit_field_value($field, $settings);
     $name = 'istodata_utilities_settings[' . $field['group'] . '][' . $key . ']';
-    $locked = !iu_kit_available($field);
+    // Keep OFF available for an existing configuration or pending recovery.
+    $missing_optimizer = $key === 'image_format_cache' && !$value &&
+        function_exists('iu_image_optimizer') && iu_image_optimizer() === '';
+    $locked = $missing_optimizer || !iu_kit_available($field);
     $parent = $field['parent'] ?? '';
     $hidden = !iu_kit_parent_enabled($field, $settings);
     $risk = $field['risk'] ?? '';
@@ -298,13 +379,23 @@ function iu_kit_render_field($field, $settings) {
         <?php endif; ?>
         <div id="hint-<?php echo esc_attr($key); ?>">
             <?php if ($risk): ?><span class="screen-reader-text iu-risk-warning">Προσοχή. </span><?php endif; ?>
+            <?php if ($key === 'image_format_cache' && function_exists('iu_image_status')): ?>
+                <?php if ($missing_optimizer): ?>
+                    <span class="chip orange"><?php echo esc_html(iu_image_status()); ?></span>
+                <?php else: ?>
+                    <p class="hint"><strong><?php echo esc_html(iu_image_status()); ?></strong></p>
+                <?php endif; ?>
+                <input type="hidden" name="iu_image_confirm" value="" data-token="<?php echo esc_attr(wp_create_nonce('iu_image_' . iu_image_optimizer())); ?>">
+            <?php endif; ?>
             <?php $hint = iu_kit_field_hint($field); ?>
             <?php if ($hint !== ''): ?><p class="hint"><?php echo esc_html($hint); ?></p><?php endif; ?>
-            <?php iu_kit_field_context($field, $settings, $value, $locked); ?>
+            <?php if (!$missing_optimizer) iu_kit_field_context($field, $settings, $value, $locked); ?>
         </div>
         <?php
         if (isset($field['feature'])) {
             iu_kit_compatibility_details($field['feature']);
+        } elseif ($key === 'image_format_cache' && function_exists('iu_image_optimizer')) {
+            iu_kit_image_guide();
         } elseif ($key === 'typed_js') {
             iu_kit_typed_example();
         }
@@ -334,8 +425,8 @@ function iu_kit_render_fields($tab, $settings) {
                 ? ' data-parent="istodata_hosted"' . ($hosted ? '' : ' hidden') : '';
             ?>
             <a href="#sec<?php echo (int) $index; ?>"<?php echo $conditional[$index]; ?>><?php echo esc_html($section); ?></a>
+            <?php if ($hosted && $index === 0): ?><a href="#storage" data-parent="istodata_hosted">Χρήση αποθηκευτικού χώρου</a><?php endif; ?>
         <?php endforeach; ?>
-        <?php if ($hosted): ?><a href="#storage" data-parent="istodata_hosted">Χρήση χώρου</a><?php endif; ?>
     </nav>
     <div class="panel">
         <?php foreach (array_keys($sections) as $index => $section): ?>
@@ -352,10 +443,8 @@ function iu_kit_render_fields($tab, $settings) {
                     </div>
                 <?php endif; ?>
             </section>
+            <?php if ($hosted && $index === 0) iu_kit_storage($settings); ?>
         <?php endforeach; ?>
-        <?php if ($hosted) {
-            iu_kit_storage($settings);
-        } ?>
     </div>
     <?php
 }

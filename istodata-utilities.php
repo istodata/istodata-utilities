@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 3.0.5
+Version: 3.0.6
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,12 +11,14 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '3.0.5');
+define('IU_PLUGIN_VERSION', '3.0.6');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
 require_once IU_PLUGIN_PATH . 'includes/settings-runtime.php';
 require_once IU_PLUGIN_PATH . 'includes/storage-worker.php';
+require_once IU_PLUGIN_PATH . 'includes/image-format-cache.php';
+register_deactivation_hook(__FILE__, 'iu_image_stop');
 add_action('plugins_loaded', 'iu_kit_apply_revision_limit', PHP_INT_MAX);
 
 require_once IU_PLUGIN_PATH . 'includes/outgoing-email-control.php';
@@ -283,6 +285,7 @@ register_activation_hook(__FILE__, 'iu_activate');
 function iu_activate() {
     $default_settings = array(
         'hosting' => array(
+            'image_format_cache' => false,
             'istodata_hosted' => true,
             'storage_limit' => 5.0,
             'observations' => '',

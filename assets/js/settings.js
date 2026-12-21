@@ -174,8 +174,99 @@
     const next = form.elements.namedItem('iu_next');
     const rejected = form.dataset.invalid === '1';
 
+    // This local helper has no named fields, save actions or network requests.
+    const builder = one('.iu-cdn-builder', form);
+    if (builder) {
+        const {host, path} = builder.dataset;
+        const mode = byId('iu-cdn-mode');
+        const paths = byId('iu-cdn-paths');
+        const expression = byId('iu-cdn-expression');
+        const copy = byId('iu-cdn-copy');
+        const result = byId('iu-cdn-result');
+
+        function renderExpression() {
+            const wide = mode.value === 'uploads';
+            byId('iu-cdn-files').hidden = wide;
+            byId('iu-cdn-wide').hidden = !wide;
+            copy.disabled = true;
+            expression.hidden = true;
+            expression.textContent = '';
+            result.textContent = '';
+            let match;
+            if (wide) {
+                match = 'starts_with(http.request.uri.path, "' + path +
+                    '") and http.request.uri.path.extension in {"jpg" "jpeg" "png"}';
+            } else {
+                const files = new Set();
+                for (const [index, raw] of paths.value.split('\n').entries()) {
+                    const line = raw.trim();
+                    if (!line) continue;
+                    const invalid = 'Ελέγξτε τη γραμμή ' + (index + 1) + '. Χρησιμοποιήστε αρχικό αρχείο από την παραπάνω διαδρομή.';
+                    const file = line.replace(/^https?:\/\/[^/]+/i, '');
+                    const prefix = line.slice(0, line.length - file.length).toLowerCase();
+                    if ((prefix && prefix !== 'https://' + host && prefix !== 'http://' + host) ||
+                        !file.startsWith(path) || !/\.(jpe?g|png)$/i.test(file) ||
+                        /[\\?#"\s\x00-\x1f\x7f]|\/\/|\/\.|%(?![89a-f][0-9a-f]|20)/i.test(file)) {
+                        result.textContent = invalid;
+                        return;
+                    }
+                    // Use the URL path sent by the browser, including UTF-8 percent encoding.
+                    const encoded = new URL(file, 'https://' + host).pathname;
+                    try {
+                        decodeURIComponent(encoded);
+                    } catch {
+                        result.textContent = invalid;
+                        return;
+                    }
+                    files.add('"' + encoded + '"');
+                }
+                if (!files.size) {
+                    result.textContent = 'Προσθέστε τουλάχιστον μία ελεγμένη δημόσια εικόνα.';
+                    return;
+                }
+                match = 'http.request.uri.path in {' + Array.from(files).join(' ') + '}';
+            }
+            const rule = '(http.host eq "' + host + '" and http.request.uri.query eq "" and ' + match + ')';
+            if (rule.length > 4000) {
+                result.textContent = 'Η έκφραση είναι πολύ μεγάλη. Χωρίστε τις εικόνες σε μικρότερες λίστες.';
+                return;
+            }
+            expression.textContent = rule;
+            expression.hidden = false;
+            copy.disabled = false;
+        }
+        mode.addEventListener('change', renderExpression);
+        paths.addEventListener('input', renderExpression);
+        form.addEventListener('reset', () => queueMicrotask(renderExpression));
+        window.addEventListener('pageshow', renderExpression);
+        renderExpression();
+        // Write directly on the confirmation click, without returning from a browser prompt.
+        async function copyRule(rule) {
+            if (!rule || rule !== expression.textContent) return;
+            try {
+                await navigator.clipboard.writeText(rule);
+                if (expression.textContent === rule) result.textContent = 'Η έκφραση αντιγράφηκε.';
+            } catch {
+                if (expression.textContent !== rule) return;
+                expression.focus();
+                window.getSelection()?.selectAllChildren(expression);
+                result.textContent = 'Η αυτόματη αντιγραφή δεν είναι διαθέσιμη. Αντιγράψτε την επιλεγμένη έκφραση με Ctrl+C ή ⌘C.';
+            }
+        }
+        copy.addEventListener('click', () => {
+            const rule = expression.textContent;
+            if (!rule) return;
+            const scope = mode.value === 'uploads'
+                ? 'όλες οι εικόνες JPG, JPEG και PNG στον φάκελο ' + host + path + ', μαζί με όσες θα προστεθούν στο μέλλον,'
+                : 'όλες οι επιλεγμένες εικόνες στο ' + host;
+            showDialog('Αντιγραφή έκφρασης', [
+                element('p', 'Επιβεβαιώνετε ότι ' + scope + ' είναι δημόσιες και μπορούν να αποθηκευτούν στο CDN;')
+            ], [['Ακύρωση'], ['Αντιγραφή', () => copyRule(rule), 'button-primary']]);
+        });
+    }
+
     const controls = all('input:not([type=hidden],[type=submit],[type=button]),textarea,select', form)
-        .filter(input => !input.disabled || input.name === 'email');
+        .filter(input => !input.closest('.iu-cdn-builder') && (!input.disabled || input.name === 'email'));
     const value = input => input.type === 'checkbox' || input.type === 'radio' ? input.checked : input.value;
     const initial = new Map(controls.map(input => [input, value(input)]));
     const childGroups = all('[data-parent]', form);
@@ -343,7 +434,7 @@
         const risks = [];
         for (const group of all('[data-risk]', form)) {
             const input = one('input[type="checkbox"]', group);
-            if (input?.checked && !input.disabled && (rejected || !initial.get(input))) risks.push(group.dataset.risk);
+            if (input?.checked && !input.disabled && (rejected || !initial.get(input))) risks.push(...group.dataset.risk.split('\n'));
         }
         if (byId('istodata_hosted') && !checked('istodata_hosted') && initial.get(byId('site_suspended'))) {
             risks.push('Η διακοπή φιλοξενίας θα άρει την αναστολή δημόσιας πρόσβασης.');
@@ -358,7 +449,12 @@
             const destination = pending;
             const list = element('ul');
             warnings.forEach(warning => list.append(element('li', warning)));
-            showDialog('Εφαρμογή στο ' + (root.dataset.host || location.hostname), [list, changeList()], [
+            const nodes = [list, changeList()];
+            const image = byId('image_format_cache');
+            if (image?.checked && !image.disabled && (rejected || !initial.get(image))) {
+                nodes.unshift(element('p', 'Πριν ενεργοποιήσετε τη λειτουργία, επιβεβαιώστε τα παρακάτω.'));
+            }
+            showDialog('Εφαρμογή στο ' + (root.dataset.host || location.hostname), nodes, [
                 ['Ακύρωση'],
                 ['Επιβεβαίωση και αποθήκευση', () => {
                     accepted = true;
@@ -367,6 +463,8 @@
             ]);
             return;
         }
+        const confirmation = form.elements.namedItem('iu_image_confirm');
+        if (confirmation && accepted && checked('image_format_cache')) confirmation.value = confirmation.dataset.token;
         if (next) next.value = pending;
         leaving = true;
     });

@@ -633,6 +633,20 @@ function iu_kit_fields() {
             'old' => 'Παρατηρήσεις',
         ),
         array(
+            'key' => 'image_format_cache', 'group' => 'hosting', 'type' => 'bool',
+            'tab' => 'host', 'section' => 'Εικόνες και CDN',
+            'label' => 'Συμβατότητα εικόνων με την cache του CDN',
+            'keywords' => 'Image Format Cache Compatibility CompressX Converter for Media',
+            'hint' => 'Βοηθά το CDN να αποθηκεύει ξεχωριστά την εικόνα σε AVIF ή WebP και την πρωτότυπη μορφή, ανάλογα με το τι υποστηρίζει ο browser. Πριν από κάθε αλλαγή εφαρμόστε BYPASS και purge. Ελέγξτε τις αποκρίσεις του server πριν ενεργοποιήσετε τον κανόνα Vary στο Cloudflare. Το Kit δεν αλλάζει τις ρυθμίσεις του CDN.',
+            'risk' => implode("\n", array(
+                'Όλες οι εικόνες που επηρεάζονται επιτρέπεται να αποθηκευτούν δημόσια στο CDN, ακόμη και όσες δεν έχουν εναλλακτική μορφή.',
+                'Έχω προβλέψει τον κατάλληλο κανόνα Vary στο Cloudflare.',
+                'Έχω ενεργοποιήσει προσωρινό BYPASS και εκκαθαρίσει την cache (purge) για τις εικόνες που επηρεάζονται.',
+                'Αν χρησιμοποιώ CompressX, έχω ελέγξει ότι δεν υπάρχουν παλιά αρχεία WebP.',
+            )),
+            'old' => '',
+        ),
+        array(
             'key' => 'site_suspended', 'group' => 'hosting', 'type' => 'bool',
             'tab' => 'host', 'section' => 'Πρόσβαση στον ιστότοπο',
             'label' => 'Αναστολή δημόσιας πρόσβασης',

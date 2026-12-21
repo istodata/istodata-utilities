@@ -22,7 +22,11 @@ function admin_url($path) { return 'https://example.test/wp-admin/' . $path; }
 function wp_unslash($value) { return $value; }
 function wp_create_nonce($action) { return 'fixture'; }
 function sanitize_key($value) { return preg_replace('/[^a-z0-9_-]/','',strtolower($value)); }
-function add_query_arg($key,$value,$url) {
+function add_query_arg($key,$value,$url=null) {
+    if (is_array($key)) {
+        foreach ($key as $name=>$item) $value = add_query_arg($name,$item,$value);
+        return $value;
+    }
     $parts = explode('#',$url);
     return $parts[0] . (strpos($parts[0],'?') === false?'?':'&') . "$key=$value" . (isset($parts[1])?'#'.$parts[1]:'');
 }
@@ -79,14 +83,14 @@ $plugins = array_merge($basic, array('elementor-pro/elementor-pro.php','acf','wo
     'litespeed-cache/litespeed-cache.php','ewww-image-optimizer/ewww-image-optimizer.php','seo-by-rankmath/rank-math.php'));
 $settings['additional']['elementor_image_gallery'] = true;
 $index = iu_kit_search_index($tabs);
-verify_navigation(count($index)===84,'81 fields, widget table, storage and email');
+verify_navigation(count($index)===85,'82 fields, widget table, storage and email');
 verify_navigation(!array_intersect(array_column($index,'key'),array('typed_js','typed_js_wp_rocket_exclude')), 'No legacy search results on new sites');
 verify_navigation(in_array('elementor_typed_widget',array_column($index,'key'),true),'Elementor widget still searchable');
 verify_navigation(array_column($index,'label','key')['widgetTable']==='Widgets πίνακα ελέγχου','Unified widget heading');
 verify_navigation(array_column($index,'section','key')['widgetTable']==='Πίνακας ελέγχου','Distinct widget search breadcrumb');
 $settings['additional']['typed_js'] = true;
 $legacy = iu_kit_search_index($tabs);
-verify_navigation(count($legacy)===86 && in_array('typed_js_wp_rocket_exclude',array_column($legacy,'key'),true),'Legacy controls searchable on existing sites');
+verify_navigation(count($legacy)===87 && in_array('typed_js_wp_rocket_exclude',array_column($legacy,'key'),true),'Legacy controls searchable on existing sites');
 ob_start();
 iu_kit_render_field(array_column(iu_kit_fields(),null,'key')['typed_js'],$settings);
 $legacy_html = ob_get_clean();
@@ -143,6 +147,68 @@ $brands = false;
 $plugins = $all_plugins;
 unset($settings['additional']);
 verify_navigation(array_column($index,'url','key')['documentation_url'] === iu_kit_url('host','documentation_url'), 'Guide search destination');
+$hosting_fields = array_filter(iu_kit_visible_fields(), static function ($field) { return $field['tab'] === 'host'; });
+verify_navigation(array_values(array_unique(array_column($hosting_fields, 'section'))) ===
+    array('Υπηρεσία και χώρος', 'Εικόνες και CDN', 'Πρόσβαση στον ιστότοπο'), 'Hosting section order');
+$image = array_column($index, null, 'key')['image_format_cache'];
+verify_navigation($image['label'] === 'Συμβατότητα εικόνων με την cache του CDN' &&
+    strpos($image['hint'], 'Image Format Cache Compatibility') !== false &&
+    strpos($image['hint'], 'Το Kit δεν αλλάζει τις ρυθμίσεις του CDN') !== false, 'Greek image label and searchable English name');
+$warnings = explode("\n", array_column($hosting_fields, 'risk', 'key')['image_format_cache']);
+verify_navigation(count($warnings) === 4 && strpos($warnings[0], 'δημόσια') !== false &&
+    strpos($warnings[1], 'Vary') !== false && strpos($warnings[2], 'BYPASS') !== false &&
+    strpos($warnings[2], 'purge') !== false && strpos($warnings[3], 'WebP') !== false, 'Image confirmation checklist');
+// Render the real Hosting panel, including the read-only storage block.
+const GB_IN_BYTES = 1073741824;
+const IU_IMAGE_CX = 'compressx/compressx.php';
+const IU_IMAGE_CF = 'webp-converter-for-media/webp-converter-for-media.php';
+function iu_image_optimizer() { return $GLOBALS['optimizer'] ?? ''; }
+function iu_image_status() { return 'Απαιτείται ενεργό CompressX ή Converter for Media.'; }
+function wp_get_upload_dir() { return array('baseurl'=>home_url().'/wp-content/uploads'); }
+function is_multisite() { return false; }
+function iu_get_storage_breakdown() { return array('total'=>0,'files_with_overhead'=>0,'overhead_percent'=>25,'database'=>0); }
+function iu_format_bytes($bytes) { return $bytes.' B'; }
+function number_format_i18n($n,$decimals) { return number_format($n,$decimals); }
+function esc_textarea($s) { return esc_html($s); }
+function hosting_panel($enabled) {
+    ob_start();
+    iu_kit_render_fields('host',array('hosting'=>array('istodata_hosted'=>$enabled)));
+    return ob_get_clean();
+}
+$panel = hosting_panel(true);
+verify_navigation(preg_match('/id="image_format_cache"[^>]+ disabled/', $panel) &&
+    strpos($panel, 'class="chip orange">Απαιτείται ενεργό CompressX ή Converter for Media.') !== false,
+    'Missing optimizer disables activation and explains why');
+ob_start();
+iu_kit_render_fields('host', array('hosting'=>array('image_format_cache'=>true)));
+$cleanup_panel = ob_get_clean();
+verify_navigation(preg_match('/id="image_format_cache"[^>]+ checked/', $cleanup_panel) &&
+    !preg_match('/id="image_format_cache"[^>]+ disabled/', $cleanup_panel), 'Existing setup can still be disabled');
+preg_match_all('/<section id="([^"]+)"/', $panel, $section_ids);
+preg_match_all('/<a href="#([^"]+)"/', $panel, $jump_ids);
+verify_navigation($section_ids[1] === array('sec0','storage','sec1','sec2') && $section_ids[1] === $jump_ids[1],
+    'Storage and jump links follow service with stable IDs');
+verify_navigation(strpos($panel,'data-poll=')!==false && strpos($panel,'id="iu-manual-calc"')!==false,'Storage controls preserved');
+verify_navigation(strpos($panel,'<details class="iu-cdn-guide">')!==false && strpos($panel,'data-host="example.test" data-path="/wp-content/uploads/"')!==false,
+    'Closed guide and site-specific rule builder');
+verify_navigation(strpos($panel,'Use raw header values')!==false && strpos($panel,'Normalize values')!==false &&
+    strpos($panel,'Bypass caching')!==false && strpos($panel,'MISS → HIT')!==false,'Manual Vary steps');
+verify_navigation(strpos($panel,'CompressX 0.9.40')!==false && strpos($panel,'Converter for Media Free 6.7.5')!==false,'Both guides without optimizer');
+foreach (array(IU_IMAGE_CX,IU_IMAGE_CF) as $optimizer) {
+    $external = hosting_panel(false);
+    verify_navigation(!preg_match('/id="image_format_cache"[^>]+ disabled/', $external), 'Optimizer unlocks checkbox');
+    verify_navigation(strpos($external,'id="storage"')===false && strpos($external,'href="#storage"')===false &&
+        strpos($external,'id="iu-cdn-copy"')!==false,'External hosting keeps only the guide');
+    verify_navigation((strpos($external,'CompressX 0.9.40')!==false) === ($optimizer===IU_IMAGE_CX) &&
+        (strpos($external,'Converter for Media Free 6.7.5')!==false) === ($optimizer===IU_IMAGE_CF),'Optimizer-specific steps');
+}
+unset($optimizer);
+foreach (array('https://cdn.example.test/wp-content/uploads','https://example.test/other','https://example.test/wp-content/uploads?test=1',
+    'https://user@example.test/wp-content/uploads','https://example.test:8080/wp-content/uploads') as $bad_base) {
+    verify_navigation(!iu_kit_image_scope(home_url(),array('baseurl'=>$bad_base)),'Unsupported upload URL rejected');
+}
+verify_navigation(!iu_kit_image_scope('https://example.test/subdir',wp_get_upload_dir()) &&
+    !iu_kit_image_scope('https://bad"host.test',wp_get_upload_dir()), 'Invalid site scope rejected');
 $guide = array_column(iu_kit_fields(),null,'key')['documentation_url'];
 foreach (array(true,false) as $enabled) {
     ob_start();
@@ -200,7 +266,7 @@ foreach (iu_kit_visible_fields() as $field) {
         && strpos($markup, 'screen-reader-text iu-risk-warning') !== false
         && strpos($markup, 'data-risk="' . esc_attr($field['risk']) . '"') !== false, 'Warning and confirmation '.$field['key']);
 }
-verify_navigation($critical === 7 && substr_count($html,'dashicons-warning') === 2, 'Only critical fields show warning icons');
+verify_navigation($critical === 8 && substr_count($html,'dashicons-warning') === 2, 'Only critical fields show warning icons');
 $agency = false;
 $plugins = array();
 $tabs = iu_kit_tabs();

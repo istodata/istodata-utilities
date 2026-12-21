@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.0.6 - 2026-12-21
+
+- Improve: Disable image cache activation when neither optimizer is active. The Cloudflare guide defaults to all JPG, JPEG and PNG uploads and confirms the scope before copying inside the page.
+
+- New: Optional Image Format Cache Compatibility in Hosting for CompressX AVIF and Converter for Media WebP. Greek guidance includes a local Cloudflare rule expression builder and a confirmation checklist for public images.
+- Tweak: Show storage usage directly after service and storage settings in Hosting.
+
 ## 3.0.5 - 2026-12-19
 
 - Fix: Keep unrelated WP-CLI commands from advancing storage scans or changing PHP limits. Pending scans continue through WordPress cron even without page views.

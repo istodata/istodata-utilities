@@ -122,6 +122,9 @@ function iu_kit_merge_form($tab, $settings, $draft = false) {
 
 function iu_kit_draft($tab, $settings) {
     $draft = iu_kit_merge_form($tab, $settings, true);
+    if ($tab === 'host' && !is_wp_error($draft)) {
+        $draft['hosting']['image_format_cache'] = $settings['hosting']['image_format_cache'] ?? false;
+    }
     return is_wp_error($draft) ? $settings : $draft;
 }
 
@@ -142,6 +145,11 @@ function iu_kit_save($tab, $settings) {
     if ($tab === 'perf' && !empty($current['additional']['typed_js']) && empty($next['additional']['typed_js'])
         && !iu_kit_remember_typed_js($current)) {
         return new WP_Error('iu_write_failed', 'Δεν αποθηκεύτηκαν οι αλλαγές. Δεν ήταν δυνατή η διατήρηση της πρόσβασης στο Typed.js.');
+    }
+    $image_input = $_POST['istodata_utilities_settings']['hosting']['image_format_cache'] ?? null;
+    if ($tab === 'host' && $image_input !== null &&
+        ($image_input === '1') !== (!empty($current['hosting']['image_format_cache']) || (bool) get_option('iu_image_recovery'))) {
+        return iu_image_save($next, $current);
     }
     if ($next === $current || update_option('istodata_utilities_settings', $next)) return true;
     return new WP_Error('iu_write_failed', 'Η αποθήκευση απέτυχε. Οι αλλαγές σας παραμένουν στη φόρμα.');
