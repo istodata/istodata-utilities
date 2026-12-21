@@ -58,6 +58,13 @@ $wpdb=new class {
     function delete($table,$where){if($this->lease===$where['option_value']) $this->lease=null;}
 };
 $wpdb->lease=(time()+300).':test';
+// Optional two-process upgrade fixture. Only read state from the suite's private workspace.
+$restore = ($argv[2] ?? '') === 'upgrade-read';
+if ($restore) {
+    $fixture = json_decode(file_get_contents(WP_PLUGIN_DIR.'/upgrade.json'),true,512,JSON_THROW_ON_ERROR);
+    $options = $fixture['options'];
+    foreach ($fixture['files'] as $name=>$text) file_put_contents(ABSPATH.$name, $text);
+}
 require dirname(__DIR__).'/istodata-utilities.php';
 $wp_rewrite=new class {function mod_rewrite_rules(){return "RewriteEngine On\n# flush";}};
 spl_autoload_register(function($class){
@@ -279,6 +286,11 @@ function check_access_scopes($plugin) {
         str_contains(file_get_contents($content_rules),$php_guard),"$label rollback preserves restrictions");
     file_put_contents($root,$old[0]);
     iu_image_verify($plugin,iu_image_files($plugin),true,false);
+}
+
+if ($restore || ($argv[2] ?? '') === 'upgrade-write') {
+    require __DIR__.'/image-e2-upgrade.php';
+    return;
 }
 
 $options=['blog_public'=>1,'compressx_output_format_avif'=>1,'compressx_output_format_webp'=>0];

@@ -73,6 +73,10 @@ function iu_kit_merge_form($tab, $settings, $draft = false) {
                 return new WP_Error('iu_invalid', 'Ελέγξτε το πεδίο «' . $field['label'] . '».', $key);
             }
             $value = $input === '1';
+            if ($key === 'image_format_cache' && $value && !$old) {
+                if ($draft) continue;
+                return new WP_Error('iu_invalid', 'Η λειτουργία Legacy δεν ενεργοποιείται από νέα εγκατάσταση.', $key);
+            }
             if ($key === 'limit_post_revisions' && $old !== $value) {
                 if ($value) {
                     $settings[$group]['revision_limit_confirmed'] = true;

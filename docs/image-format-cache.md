@@ -1,4 +1,6 @@
-# Image Format Cache Compatibility
+# Image Format Cache Compatibility · Legacy
+
+Για νέες επιλογές δείτε την [Ε2](image-e2.md). Οι παρακάτω οδηγίες ισχύουν για υφιστάμενες ενεργές ρυθμίσεις και εκκρεμή επαναφορά.
 
 ISTODATA Kit 3.0.8. Η λειτουργία παραμένει OFF από προεπιλογή. Η ένδειξη στη Φιλοξενία αφορά αρχεία και ρυθμίσεις στον origin. Δεν πιστοποιεί την εφαρμογή οδηγιών από τον server ή HIT στο Cloudflare.
 

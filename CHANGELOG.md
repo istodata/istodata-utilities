@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.1.0 - 2026-12-21
+
+- New: Prepare four Cloudflare rules for public images using the native CompressX or Converter for Media delivery settings. Choose flat, year/month, mixed or selected images and optional public folders.
+- Improve: Check scoped access restrictions and Media Library path coverage on demand. Save the selection separately from Hosting settings and confirm public use before generating rules.
+- Compatibility: Existing Image Format Cache installations retain their Legacy controls and rollback. Updating the Kit does not change server or Cloudflare settings.
+
 ## 3.0.8 - 2026-12-21
 
 - Fix: Recognize bounded filename lists and script extension groups in image cache checks for CompressX and Converter for Media. Check nested access rules and double extensions, and identify the blocking configuration file and restriction category.

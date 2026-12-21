@@ -128,6 +128,7 @@ submit_kit('host', array('hosting' => array('istodata_hosted' => '1', 'observati
 $agency = true;
 submit_kit('host', array('hosting' => array('istodata_hosted' => '1', 'storage_limit' => '0.1', 'observations' => ' <b>OK</b> ')));
 submit_kit('host', array('hosting'=>array('image_format_cache'=>'bad')), 'iu_invalid');
+submit_kit('host', array('hosting'=>array('image_format_cache'=>'1')), 'iu_invalid');
 $db['hosting']['image_format_cache'] = 'compressx/compressx.php';
 submit_kit('host', array('hosting'=>array('image_format_cache'=>'1')));
 check_save($db['hosting']['image_format_cache'] === 'compressx/compressx.php', 'Unchanged image adapter preserved without regeneration');

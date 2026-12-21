@@ -327,6 +327,14 @@ function iu_kit_render_field($field, $settings) {
     $type = $field['type'];
     $value = iu_kit_field_value($field, $settings);
     $name = 'istodata_utilities_settings[' . $field['group'] . '][' . $key . ']';
+    if ($key === 'image_format_cache') {
+        if (!$value) {
+            require_once __DIR__ . '/image-e2.php';
+            iu_e2_panel();
+            return;
+        }
+        $field['label'] .= ' · Legacy';
+    }
     // Keep OFF available for an existing configuration or pending recovery.
     $missing_optimizer = $key === 'image_format_cache' && !$value &&
         function_exists('iu_image_optimizer') && iu_image_optimizer() === '';

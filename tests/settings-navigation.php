@@ -162,6 +162,9 @@ verify_navigation(count($warnings) === 4 && strpos($warnings[0], 'δημόσια
 const GB_IN_BYTES = 1073741824;
 const IU_IMAGE_CX = 'compressx/compressx.php';
 const IU_IMAGE_CF = 'webp-converter-for-media/webp-converter-for-media.php';
+if (!defined('WP_PLUGIN_DIR')) define('WP_PLUGIN_DIR', __DIR__ . '/no-plugins');
+function iu_image_owner() { return $GLOBALS['settings']['hosting']['image_format_cache'] ?? false; }
+function iu_image_settings_error($plugin) { return $plugin ? '' : iu_image_status(); }
 function iu_image_optimizer() { return $GLOBALS['optimizer'] ?? ''; }
 function iu_image_status() { return 'Απαιτείται ενεργό CompressX ή Converter for Media.'; }
 function wp_get_upload_dir() { return array('baseurl'=>home_url().'/wp-content/uploads'); }
@@ -172,13 +175,17 @@ function number_format_i18n($n,$decimals) { return number_format($n,$decimals); 
 function esc_textarea($s) { return esc_html($s); }
 function hosting_panel($enabled) {
     ob_start();
-    iu_kit_render_fields('host',array('hosting'=>array('istodata_hosted'=>$enabled)));
+    iu_kit_render_fields('host',array('hosting'=>array('istodata_hosted'=>$enabled,'image_format_cache'=>iu_image_owner())));
     return ob_get_clean();
 }
 $panel = hosting_panel(true);
-verify_navigation(preg_match('/id="image_format_cache"[^>]+ disabled/', $panel) &&
-    strpos($panel, 'class="chip orange">Απαιτείται ενεργό CompressX ή Converter for Media.') !== false,
-    'Missing optimizer disables activation and explains why');
+verify_navigation(strpos($panel, 'id="iu-e2-check"') !== false &&
+    strpos($panel, 'name="istodata_utilities_settings[hosting][image_format_cache]"') === false &&
+    strpos($panel, iu_image_status()) !== false, 'E2 without activation switch');
+$e2_panel = $panel;
+$settings['hosting']['image_format_cache'] = IU_IMAGE_CX;
+$panel = hosting_panel(true);
+verify_navigation(strpos($panel, 'iu-e2-check') === false && strpos($panel, 'Legacy') !== false, 'Legacy isolated');
 ob_start();
 iu_kit_render_fields('host', array('hosting'=>array('image_format_cache'=>true)));
 $cleanup_panel = ob_get_clean();
@@ -202,7 +209,7 @@ foreach (array(IU_IMAGE_CX,IU_IMAGE_CF) as $optimizer) {
     verify_navigation((strpos($external,'CompressX 0.9.40')!==false) === ($optimizer===IU_IMAGE_CX) &&
         (strpos($external,'Converter for Media Free 6.7.5')!==false) === ($optimizer===IU_IMAGE_CF),'Optimizer-specific steps');
 }
-unset($optimizer);
+unset($optimizer, $settings['hosting']['image_format_cache']);
 foreach (array('https://cdn.example.test/wp-content/uploads','https://example.test/other','https://example.test/wp-content/uploads?test=1',
     'https://user@example.test/wp-content/uploads','https://example.test:8080/wp-content/uploads') as $bad_base) {
     verify_navigation(!iu_kit_image_scope(home_url(),array('baseurl'=>$bad_base)),'Unsupported upload URL rejected');
@@ -259,7 +266,9 @@ foreach (iu_kit_visible_fields() as $field) {
     if (empty($field['risk'])) continue;
     ++$critical;
     ob_start();
-    iu_kit_render_field($field, $settings);
+    $fixture = $settings;
+    if ($field['key'] === 'image_format_cache') $fixture['hosting']['image_format_cache'] = IU_IMAGE_CX;
+    iu_kit_render_field($field, $fixture);
     $markup = ob_get_clean();
     verify_navigation(substr_count($markup, 'dashicons-warning" aria-hidden="true"') === 1
         && substr_count($markup, 'iu-risk-warning') === 2

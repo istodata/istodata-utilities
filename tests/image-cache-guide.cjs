@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const { JSDOM } = require('jsdom');
 const cwd = require('node:path').resolve(__dirname, '..');
 const panel = execFileSync('php', ['-r',
-    'ob_start();require "tests/settings-navigation.php";ob_end_clean();$optimizer=IU_IMAGE_CX;echo hosting_panel(true);'
+    'ob_start();require "tests/settings-navigation.php";ob_end_clean();$optimizer=IU_IMAGE_CX;$settings["hosting"]["image_format_cache"]=IU_IMAGE_CX;echo hosting_panel(true);'
 ], { cwd, encoding: 'utf8' });
 const dom = new JSDOM('<div class="iu-kit" data-tab="host"><form id="iu-settings">' + panel +
     '<div id="savebar"><button type="button" id="undo">Undo</button><button id="submit">Save</button></div></form></div>',
@@ -89,14 +89,9 @@ async function run() {
     form.addEventListener('submit', event => { if (!event.defaultPrevented) saves++; event.preventDefault(); });
     q('#image_format_cache').click();
     q('#submit').click();
-    assert.equal(q('dialog ul').children.length, 4);
-    q('dialog button').click();
-    assert.equal(saves, 0);
-    assert.equal(q('[name=iu_image_confirm]').value, '');
-    q('#submit').click();
-    q('dialog button.danger').click();
     assert.equal(saves, 1);
-    assert.equal(q('[name=iu_image_confirm]').value, 'fixture');
-    console.log('PASS scope, clipboard, fallback, rejected paths, storage, reset and image confirmation');
+    assert.equal(q('[name=iu_image_confirm]').value, '');
+    assert.equal(q('#image_format_cache').checked, false);
+    console.log('PASS scope, clipboard, fallback, rejected paths, storage, reset and Legacy OFF');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => w.close());

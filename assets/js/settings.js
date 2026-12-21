@@ -266,7 +266,7 @@
     }
 
     const controls = all('input:not([type=hidden],[type=submit],[type=button]),textarea,select', form)
-        .filter(input => !input.closest('.iu-cdn-builder') && (!input.disabled || input.name === 'email'));
+        .filter(input => !input.closest('.iu-cdn-builder, .iu-e2') && (!input.disabled || input.name === 'email'));
     const value = input => input.type === 'checkbox' || input.type === 'radio' ? input.checked : input.value;
     const initial = new Map(controls.map(input => [input, value(input)]));
     const childGroups = all('[data-parent]', form);

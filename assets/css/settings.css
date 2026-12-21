@@ -207,7 +207,7 @@
 .iu-kit .field.child { margin-left: 27px; border-left: 2px solid var(--iu-line); }
 .iu-kit .field label.text { margin: 0 0 7px; }
 .iu-kit .field .text ~ div .hint { margin-left: 0; }
-.iu-kit .field:has(:disabled:not(:where(#iu-cdn-copy))) label:not(.iu-cdn-builder label) { color: var(--iu-soft); }
+.iu-kit .field:not(.iu-e2):has(:disabled:not(:where(#iu-cdn-copy))) label:not(.iu-cdn-builder label) { color: var(--iu-soft); }
 .iu-kit details { margin: 5px 0; }
 .iu-kit details.iu-cdn-guide { margin: 12px 0 0 27px; max-width: 85ch; font-size: 13px; }
 .iu-kit .iu-cdn-guide summary { font-weight: 600; }
@@ -219,6 +219,17 @@
 .iu-kit .iu-cdn-builder label { margin: 12px 0 5px; }
 .iu-kit .iu-cdn-builder pre { background: white; border: 1px solid var(--iu-line); user-select: all; }
 .iu-kit .iu-cdn-builder [role=status] { margin-bottom: 0; }
+.iu-kit .field.iu-e2 { min-width: 0; max-width: 85ch; overflow-wrap: anywhere; }
+.iu-kit .iu-e2 p:not(:empty) { margin: 6px 0 10px; }
+.iu-kit .iu-e2 .chip { margin: 0 0 0 6px; }
+.iu-kit .iu-e2 details.iu-cdn-guide { margin-left: 0; }
+.iu-kit .iu-e2 details, .iu-kit .iu-e2 label { margin: 12px 0 8px; }
+.iu-kit .iu-e2 :is(button,select,textarea) { max-width: 100%; white-space: normal; }
+.iu-kit .iu-e2 textarea { width: 100%; white-space: pre-wrap; }
+.iu-kit .iu-e2 pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em; overflow: auto; user-select: all; background: white; padding: 10px; border: 1px solid var(--iu-line); }
+.iu-kit #iu-e2-output:not(:empty), .iu-kit #iu-e2-library:not(:empty) { padding: 14px; border-left: 3px solid var(--iu-accent); background: #f6f7f7; }
+.iu-kit #iu-e2-status { white-space: pre-line; }
+.iu-kit #iu-e2-issues { color: #854d0e; }
 .iu-kit .row details { margin: 2px 0 0; }
 .iu-kit summary { color: var(--iu-blue); font-size: 13px; }
 .iu-kit details p, .iu-kit pre { font-size: 13px; margin: 9px 0; max-width: 85ch; overflow-wrap: anywhere; }

@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 3.0.8
+Version: 3.1.0
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '3.0.8');
+define('IU_PLUGIN_VERSION', '3.1.0');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -19,6 +19,10 @@ require_once IU_PLUGIN_PATH . 'includes/settings-runtime.php';
 require_once IU_PLUGIN_PATH . 'includes/storage-worker.php';
 require_once IU_PLUGIN_PATH . 'includes/image-format-cache.php';
 register_deactivation_hook(__FILE__, 'iu_image_stop');
+add_action('wp_ajax_iu_e2', static function () {
+    require_once IU_PLUGIN_PATH . 'includes/image-e2.php';
+    iu_e2_ajax();
+});
 add_action('plugins_loaded', 'iu_kit_apply_revision_limit', PHP_INT_MAX);
 
 require_once IU_PLUGIN_PATH . 'includes/outgoing-email-control.php';
@@ -2225,6 +2229,8 @@ function iu_admin_scripts($hook) {
     // Only the Kit screen needs the settings layout and interactions.
     if ($hook === 'settings_page_istodata-utilities') {
         if (iu_kit_current_tab(iu_kit_tabs()) === 'host') {
+            $images = 'assets/js/settings-image-e2.js';
+            wp_enqueue_script('iu-settings-image-e2', IU_PLUGIN_URL . $images, array('iu-settings'), IU_PLUGIN_VERSION . '-' . filemtime(IU_PLUGIN_PATH . $images), true);
             $storage = 'assets/js/settings-storage.js';
             wp_enqueue_script('iu-settings-storage', IU_PLUGIN_URL . $storage, array('iu-settings'), IU_PLUGIN_VERSION . '-' . filemtime(IU_PLUGIN_PATH . $storage), true);
         }
