@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.0.8 - 2026-12-21
+
+- Fix: Recognize bounded filename lists and script extension groups in image cache checks for CompressX and Converter for Media. Check nested access rules and double extensions, and identify the blocking configuration file and restriction category.
+
 ## 3.0.7 - 2026-12-21
 
 - Fix: Recognize file-specific access restrictions for non-image files when checking CDN compatibility with CompressX and Converter for Media. Keep blocking protected images, uncertain rules and incomplete checks for double extensions.

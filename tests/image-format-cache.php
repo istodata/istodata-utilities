@@ -161,6 +161,64 @@ function check_access_scopes($plugin) {
             !get_option('iu_image_recovery'),"$label restricted file $i untouched");
         file_put_contents($path,$old[$i]);
     }
+    // By Sofi Kokkori, without the Villa Costa guards. Denial remains in place.
+    $guard=static fn($pattern)=>"\n<FilesMatch \"$pattern\">\nRequire all denied\n</FilesMatch>\n";
+    $config='^(wp-config\.php|php\.ini|\.user\.ini|error_log)$';
+    $scripts='(?i)\.(php[0-9]?|phtml|phar|cgi|pl|py|sh)(\.|$)';
+    $uploads=dirname($paths[2]);
+    $plain=str_replace($cron_guard,'',$old[0]);
+    file_put_contents($content_rules,str_replace($php_guard,'',$old[1]));
+    file_put_contents($root,$plain.$guard($config));
+    file_put_contents($paths[2],$old[2].$guard($scripts));
+    $protected=$uploads.'/wpcf7_uploads';
+    mkdir($protected);
+    $acl=$protected.'/.htaccess';
+    file_put_contents($acl,"Deny from all\n");
+    check_image(str_contains(iu_image_status(),'Διαθέσιμη για'),"$label second pilot empty protected directory");
+    toggle_image(true);
+    toggle_image(false);
+    check_image(file_get_contents($acl)==="Deny from all\n","$label rollback preserves nested protection");
+    mkdir("$protected/deeper");
+    touch("$protected/deeper/private-token.JPEG.webp");
+    $message=iu_image_status();
+    check_image(str_contains($message,'wp-content/uploads/wpcf7_uploads/.htaccess') &&
+        str_contains($message,'προστατευμένες εικόνες') && !str_contains($message,ABSPATH) &&
+        !str_contains($message,'private-token'),"$label protected descendant and safe diagnostic");
+    toggle_image(true,false);
+    unlink("$protected/deeper/private-token.JPEG.webp");
+    rmdir("$protected/deeper");
+    file_put_contents($acl,$guard('^(?!safe).*'));
+    check_image(str_contains(iu_image_status(),'άγνωστη'),"$label unknown even when empty");
+    file_put_contents($acl,str_repeat('#',1048577));
+    check_image(str_contains(iu_image_status(),'ελλιπής'),"$label oversized nested configuration");
+    unlink($acl);
+    rmdir($protected);
+    foreach (['php','PHP0','php9','phtml','phar','CGI','pl','Py','sh'] as $token) {
+        $collision="$uploads/sample.$token.more.PNG.avif";
+        touch($collision);
+        $message=iu_image_status();
+        check_image(str_contains($message,'wp-content/uploads/.htaccess') &&
+            str_contains($message,'διπλή επέκταση'),"$label script $token");
+        unlink($collision);
+    }
+    touch("$uploads/sample.py.jpg");
+    file_put_contents($paths[2],$old[2].$guard('\.(?:cgi|pl)($|\.)'));
+    check_image(str_contains(iu_image_status(),'Διαθέσιμη για'),"$label only listed scripts");
+    foreach (['($|\.)','(?:\.|$)','(\.|$)','(?:$|\.)'] as $boundary) {
+        file_put_contents($paths[2],$old[2].$guard('(?i)\.(?:py|pl)'.$boundary));
+        check_image(str_contains(iu_image_status(),'διπλή επέκταση'),"$label boundary $boundary");
+    }
+    unlink("$uploads/sample.py.jpg");
+    file_put_contents($paths[2],$old[2]);
+    file_put_contents($root,$plain.$guard('(?i)^(?:error_log|\.env|settings\.INI)$'));
+    check_image(str_contains(iu_image_status(),'Διαθέσιμη για'),"$label flat noncapturing literal list");
+    foreach (['^(x\.php|private\.JPEG)$','^(config|x\.avif)$','^(a|b.*)$','^a|b$','^(a||b)$',
+        '\.(php|py|exe)(\.|$)','\.(php|sh)(.|$)','\.(php|py)','^(a+)+$',str_repeat('x',1025),
+        '^('.str_repeat('x|',32).'y)$'] as $index=>$pattern) {
+        file_put_contents($root,$plain.$guard($pattern));
+        check_image(str_contains(iu_image_status(),'περιορισμός πρόσβασης'),"$label invalid or media group $index");
+    }
+    foreach ($paths as $i=>$path) file_put_contents($path,$old[$i]);
     $sub=WP_CONTENT_DIR.'/uploads/nested';
     mkdir($sub);
     // Synthetic inventory only. Exercise ordinary files as well as late additions.
@@ -184,6 +242,18 @@ function check_access_scopes($plugin) {
     touch($outside);
     check_image(str_contains(iu_image_status(),'Διαθέσιμη για'),"$label unrelated tree excluded");
     unlink($outside);
+    symlink($root,"$sub/linked.jpg");
+    check_image(str_contains(iu_image_status(),'ελλιπής'),"$label linked file");
+    unlink("$sub/linked.jpg");
+    $deep=$sub.str_repeat('/d',65);
+    mkdir($deep,0755,true);
+    check_image(str_contains(iu_image_status(),'ελλιπής'),"$label depth limit");
+    while ($deep!==$sub) { rmdir($deep); $deep=dirname($deep); }
+    file_put_contents("$sub/.htaccess","<Files secret.JPG>\n$deny\n</Files>");
+    $message=iu_image_status();
+    check_image(str_contains($message,'κανόνας πρόσβασης σε εικόνες') && !str_contains($message,'secret'),
+        "$label explicit media rule blocks even empty directory");
+    unlink("$sub/.htaccess");
     symlink($sub,"$sub/loop");
     check_image(str_contains(iu_image_status(),'περιορισμός πρόσβασης'),"$label symlink blocks incomplete scan");
     unlink("$sub/loop");
