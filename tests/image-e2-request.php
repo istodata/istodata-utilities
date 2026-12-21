@@ -36,9 +36,10 @@ function e2_call($changes,$code=200) {
 function e2_requests($plugin) {
     global $options, $manager, $agency, $wpdb;
     $wpdb = new class {
+        public $calls=0;
         public $posts='posts',$postmeta='postmeta',$last_error='';
         function prepare($sql,...$args){return $sql;}
-        function get_results($sql,$mode) {return [['ID'=>1,'copies'=>1,'path'=>'gallery/a.jpg']];}
+        function get_results($sql,$mode) {++$this->calls; return [['ID'=>1,'copies'=>1,'path'=>'gallery/a.jpg']];}
     };
     $options['active_plugins'] = [$plugin];
     $manager = false;
@@ -66,7 +67,14 @@ function e2_requests($plugin) {
     $generate['public']='1';
     e2_call(['dirs'=>'']+$generate,409);
     e2_call(['proof'=>'expired']+$generate,409);
+    $before=$wpdb->calls;
     $reply=e2_call($generate);
+    expect_e2($wpdb->calls===$before && $reply['library']===null,'no repeated SQL on generation');
+    $wpdb->last_error='sensitive detail';
+    $advisory=e2_call([]);
+    expect_e2(!$advisory['errors'] && $advisory['warnings'] && $advisory['proof'] &&
+        !str_contains(serialize($advisory),'sensitive detail'),'SQL failure advisory only');
+    $wpdb->last_error='';
     expect_e2(array_keys($reply['rules'])===['Vary','Excluded','Guard','Private'], 'four confirmed rules');
     $options['blog_public']=0;
     $blocked=e2_call($generate);

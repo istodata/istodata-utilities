@@ -25,6 +25,7 @@ w.fetch = async (_, {body}) => {
         library:{total:5,covered:2,outside:3,groups:{'<img src=bad>':3},flat:2,ym:3,other:0,ambiguous:0,percent:40,suggestion:'mixed',errors:[]},
         rules:{},lengths:{}};
     if (body.get('mode') === 'generate') {
+        data.library = null;
         assert.equal(body.get('proof'),'xyz');
         assert.equal(body.get('public'),'1');
         for (const n of ['Vary','Excluded','Guard','Private']) {
@@ -46,6 +47,7 @@ async function run() {
     assert(!q('#iu-e2-library img'));
     assert(field('generate').disabled);
     field('public').click();field('generate').click();await tick();
+    assert.match(field('library').textContent,/2 από 5/);
     assert.equal(q('#iu-e2-output pre').textContent,'test-Vary');
     for (const b of field('output').querySelectorAll('button')) b.click();
     assert.deepEqual(written,['test-Vary','test-Excluded','test-Guard','test-Private']);

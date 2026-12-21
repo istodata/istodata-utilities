@@ -49,7 +49,8 @@ function wp_schedule_event($time,$interval,$name){$GLOBALS['events'][$name]=$tim
 function wp_clear_scheduled_hook($name){unset($GLOBALS['events'][$name]);}
 function delete_transient($name){}
 function wp_cache_delete($name,$group){}
-function is_admin(){return false;}
+function is_admin(){return ($GLOBALS['argv'][4] ?? '') === 'admin';}
+function wp_doing_cron(){return ($GLOBALS['argv'][4] ?? '') === 'cron';}
 $wpdb=new class {
     public $options='wp_options';
     public $lease;
@@ -295,6 +296,10 @@ if ($restore || ($argv[2] ?? '') === 'upgrade-write') {
 
 $options=['blog_public'=>1,'compressx_output_format_avif'=>1,'compressx_output_format_webp'=>0];
 $root=ABSPATH.'.htaccess';
+if (($argv[2] ?? '') === 'e2-native') {
+    require __DIR__.'/image-e2-native.php';
+    return;
+}
 // Exact access blocks from the pilot, applied to synthetic site trees only.
 $cron_guard=<<<'RULE'
 <Files "wp-cron.php">

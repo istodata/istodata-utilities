@@ -40,8 +40,10 @@ function native_fixture($cx,$uploads) {
     $format = $cx ? 'avif' : 'webp';
     $dir = $cx ? 'compressx-nextgen' : 'uploads-webpc';
     $path = '/wp-content/'.$dir.($uploads ? '/uploads' : '');
-    $body = "<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteCond %{HTTP_ACCEPT} image/$format\n";
+    $body = "<IfModule mod_rewrite.c>\nRewriteEngine On\n";
     foreach (['jpg','jpeg','png'] as $ext) {
+        $body .= "RewriteCond %{HTTP_ACCEPT} image/$format\n";
+        $body .= 'RewriteCond %{DOCUMENT_ROOT}'.$path.'/$1.'.$ext.'.'.$format." -f\n";
         $body .= 'RewriteRule (.+)\.'.$ext.'$ '.$path.'/$1.'.$ext.'.'.$format." [NC,T=image/$format,L]\n";
     }
     $body .= "</IfModule>\n";
@@ -89,9 +91,10 @@ try {
         file_put_contents($uploads.'/.htaccess',native_fixture($cx,true));
         $check = fn($scope)=>iu_e2_preflight($scope,$uploads,$plugin);
         expect_e2(!$check($flat) && !$check($ym) && !$check($mixed),"$plugin excludes unrelated protected locations");
-        expect_e2(!$check($selected) && $check($gallery),'selected omits unrelated sibling script');
+        expect_e2(!$check($selected) && !$check($gallery) && !iu_e2_match($gallery, 'gallery/not-selected.py.jpg'),'sibling script excluded from open and closed targets');
         unlink("$uploads/gallery/not-selected.py.jpg");
         expect_e2(!$check($gallery),'nonrecursive extra');
+        require __DIR__.'/image-e2-access.php';
         e2_requests($plugin);
         file_put_contents("$uploads/2026/.htaccess",$guard);
         file_put_contents("$output/uploads/gallery/.htaccess",$guard);
@@ -100,7 +103,7 @@ try {
         unlink("$uploads/2026/.htaccess");
         unlink("$output/uploads/gallery/.htaccess");
         touch("$output/uploads/gallery/z.phar.png$suffix");
-        expect_e2((bool)$check($gallery),'sidecar double extension');
+        expect_e2(!$check($gallery) && !iu_e2_match($gallery,'gallery/z.phar.png'),'sidecar double extension outside shared scope');
         unlink("$output/uploads/gallery/z.phar.png$suffix");
         if (@symlink("$uploads/gallery/a.jpg","$output/uploads/gallery/a.jpg$suffix")) {
             expect_e2((bool)$check($selected),'sidecar symlink');

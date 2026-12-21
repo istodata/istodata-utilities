@@ -15,14 +15,16 @@ $one = $base . 'pick/one.jpg';
 $all = fixture('mixed', "gallery/\nelementor/thumbs/", $one);
 check(!$all['errors'], 'combined');
 $rules = iu_e2_rules($all);
-// Exact bytes of the four expressions deployed on dev.istodata.com, 2026-12-21 (EF619).
-check(array_map('strlen', $rules) === ['Vary'=>1841, 'Excluded'=>1845, 'Guard'=>2268, 'Private'=>2264], 'lengths');
-check(array_map(static function ($s) { return hash('sha256', $s); }, $rules) === [
-    'Vary' => 'fcf6108a4de340b6df59852f2335ca749ca35821bc0aeb1f0d91fef247983285',
-    'Excluded' => 'c3b84bdacf8b99d56686c6687ecb5332dddb7b3dd10681f8621910dbbec28f69',
-    'Guard' => '12b5081c0895dcdc3bf632f7c200b22ea7facbe41840619d3bf273919cbf88fb',
-    'Private' => 'e6bdaa0a19ac8eabdd092fc94c4ffaa87109aad2659cb876d7f4d0b721e0f38b',
-], 'verified rule text');
+// The EF619 target is now intentionally narrower for future uploads.
+foreach ($rules as $name=>$rule) {
+    check(strlen($rule)<=4096 && str_contains($rule,'contains "/."'),$name.' hidden');
+    foreach (iu_e2_script_tokens() as $token) {
+        check(str_contains($rule,'contains ".'.$token.'."'),$name.' '.$token);
+        $unsafe='gallery/name.'.strtoupper($token).'.JPEG';
+        check(!iu_e2_match($all,$unsafe) && fixture('selected','',$base.$unsafe)['errors'],'script '.$token);
+    }
+}
+check(!iu_e2_match($all,'.hidden.png') && iu_e2_match($all,'file.v2.jpg'),'hidden and safe multidot');
 check(iu_e2_rules(fixture('mixed', "elementor/thumbs\r\ngallery", $one)) === $rules, 'canonical order');
 foreach (['flat','ym','mixed','selected'] as $profile) {
     $s = fixture($profile, 'extra/', $profile === 'selected' ? $one : '');
@@ -54,7 +56,7 @@ foreach (['http://demo.org/a','https://demo.org/','https://demo.org/a%20','https
     'https://demo.org:444/a','https://demo.org/a"/x','https://u@demo.org/a'] as $root) {
     check(fixture('flat','','',$root)['errors'], 'URL base');
 }
-foreach (['flat'=>1353,'ym'=>1890,'mixed'=>2010,'selected'=>1298] as $profile=>$size) {
+foreach (['flat'=>2329,'ym'=>2866,'mixed'=>2986,'selected'=>1298] as $profile=>$size) {
     $uploads = 'https://dev.istodata.com/wp-content/uploads/';
     $s = fixture($profile,'',$profile === 'selected' ? $uploads.'pick/one.jpg' : '',$uploads);
     check(max(array_map('strlen',iu_e2_rules($s))) === $size, 'offsets '.$profile);

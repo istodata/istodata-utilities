@@ -21,7 +21,7 @@ function iu_e2_profiles() {
 
 function iu_e2_optimizer_label($plugin) {
     $labels = array(IU_IMAGE_CX => 'CompressX', IU_IMAGE_CF => 'Converter for Media');
-    if (!isset($labels[$plugin])) return iu_image_settings_error($plugin);
+    if (!isset($labels[$plugin])) return iu_image_settings_error($plugin, false);
     $file = WP_PLUGIN_DIR . '/' . $plugin;
     $version = is_readable($file) ? get_file_data($file, array('v'=>'Version'))['v'] : '';
     return trim($labels[$plugin] . ' ' . $version);
@@ -66,8 +66,9 @@ function iu_e2_ajax() {
         get_option('iu_e2_selection') !== $input)) {
         wp_send_json_error('Η επιλογή ή ο optimizer άλλαξε. Επαναλάβετε τον έλεγχο.', 409);
     }
-    $library = iu_e2_library($scope);
-    $errors = array_merge($library['errors'], iu_e2_length_errors($rules),
+    // Coverage is advisory. Generation always repeats the independent safety checks.
+    $library = $generate ? null : iu_e2_library($scope);
+    $errors = array_merge(iu_e2_length_errors($rules),
         iu_e2_preflight($scope, $uploads['basedir'], $plugin));
     if (iu_e2_legacy() || iu_image_optimizer() !== $plugin) {
         wp_send_json_error('Οι ρυθμίσεις άλλαξαν. Ανανεώστε τη σελίδα.', 409);
@@ -79,7 +80,7 @@ function iu_e2_ajax() {
     }
     wp_send_json_success(array(
         'id' => $id, 'optimizer' => $optimizer, 'library' => $library,
-        'errors' => array_values(array_unique($errors)), 'warnings' => $scope['warnings'] ?? array(),
+        'errors' => array_values(array_unique($errors)), 'warnings' => array_merge($scope['warnings'], $library['errors'] ?? array()),
         'lengths' => array_map('strlen', $rules),
         'proof' => $errors ? '' : wp_create_nonce($action),
         'rules' => $generate && !$errors ? $rules : array(),
@@ -91,7 +92,7 @@ function iu_e2_panel() {
     $saved = (array) get_option('iu_e2_selection', array());
     $profile = $saved['profile'] ?? (get_option('uploads_use_yearmonth_folders') ? 'ym' : 'flat');
     $plugin = iu_image_optimizer();
-    $problem = iu_image_settings_error($plugin);
+    $problem = iu_image_settings_error($plugin, false);
     ?>
     <div class="field wide iu-e2" data-field="image_format_cache" id="image_format_cache" tabindex="-1"
          data-nonce="<?php echo esc_attr(wp_create_nonce('iu_e2')); ?>">
@@ -107,7 +108,7 @@ function iu_e2_panel() {
                     <option value="<?php echo esc_attr($key); ?>" <?php selected($profile, $key); ?>><?php echo esc_html($label); ?></option>
                 <?php endforeach; ?>
             </select>
-            <p>Ο έλεγχος προτείνει προφίλ από τη Βιβλιοθήκη Πολυμέσων και τη ρύθμιση του WordPress. Η επιλογή παραμένει δική σας.</p>
+            <p>Ο έλεγχος προτείνει προφίλ από τη Βιβλιοθήκη Πολυμέσων και τη ρύθμιση του WordPress. Η επιλογή παραμένει δική σας. Εξαιρούνται κρυφά ονόματα και διπλές επεκτάσεις εκτελέσιμων scripts.</p>
             <div id="iu-e2-selected" <?php if ($profile !== 'selected') echo 'hidden'; ?>>
                 <label for="iu-e2-urls">Πλήρη URL πρωτότυπων εικόνων, ένα ανά γραμμή</label>
                 <textarea id="iu-e2-urls" rows="3" dir="ltr" spellcheck="false" maxlength="16384"><?php echo esc_textarea($saved['urls'] ?? ''); ?></textarea>

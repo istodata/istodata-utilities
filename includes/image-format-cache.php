@@ -44,7 +44,7 @@ function iu_image_loader_available() {
     return false;
 }
 
-function iu_image_settings_error($plugin) {
+function iu_image_settings_error($plugin, $require_writer = true) {
     if (!$plugin) return 'Απαιτείται ενεργό CompressX ή Converter for Media.';
     if ($plugin === 'multiple') return 'Είναι ενεργά και τα δύο plugins. Διατηρήστε ενεργό μόνο το CompressX ή το Converter for Media.';
     if (!in_array($plugin, array(IU_IMAGE_CF, IU_IMAGE_CX), true)) return 'Άγνωστος optimizer.';
@@ -70,7 +70,7 @@ function iu_image_settings_error($plugin) {
             ($options['loader_type'] ?? 'htaccess') !== 'htaccess' ||
             !empty($options['cloudflare_zone_id']) || !empty($options['cloudflare_api_token_zone_settings']) ||
             get_option('webpc_cloudflare_cache_settings') === 'yes' || get_option('bunnycdn_cdn_status') ||
-            !iu_image_loader_available() || has_filter('webpc_htaccess_rules') ||
+            ($require_writer && !iu_image_loader_available()) || has_filter('webpc_htaccess_rules') ||
             has_filter('webpc_htaccess_mod_headers') || has_filter('webpc_htaccess_mod_rewrite')) {
             return 'Converter · Απαιτείται native .htaccess χωρίς άλλες παρεμβάσεις ή σύνδεση CDN.';
         }

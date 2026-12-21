@@ -115,7 +115,7 @@
                 return;
             }
             field('optimizer').textContent = data.optimizer;
-            coverage(data.library);
+            if (data.library) coverage(data.library);
             const issues = field('issues');
             issues.replaceChildren();
             for (const message of [...data.errors, ...data.warnings]) {

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.1.1 - 2026-12-21
+
+- Fix: Check access restrictions against selected images and possible derivatives, including future files in public folders. Report relevant or uncertain restrictions by file and line.
+- Improve: Exclude hidden names and executable script extensions from generated public image rules. Existing E2 installations using 3.1.0 expressions must replace all four Cloudflare rules together after BYPASS and purge. Existing Cloudflare rules are not updated automatically.
+- Improve: Keep Media Library coverage advisory and separate read-only delivery checks from Legacy rollback.
+
 ## 3.1.0 - 2026-12-21
 
 - New: Prepare four Cloudflare rules for public images using the native CompressX or Converter for Media delivery settings. Choose flat, year/month, mixed or selected images and optional public folders.

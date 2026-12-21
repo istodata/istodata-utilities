@@ -2,6 +2,22 @@
 defined('ABSPATH') || exit;
 
 // Keep literals ASCII. Cloudflare substring offsets refer to URL bytes, not filesystem paths.
+// The same exclusions apply to future edge requests, coverage and local inspection.
+function iu_e2_script_tokens() {
+    static $tokens;
+    if (isset($tokens)) return $tokens;
+    return $tokens = array_merge(['php','phtml','phar','cgi','pl','py','sh'], array_map(static function ($i) {
+        return 'php' . $i;
+    }, range(0, 9)));
+}
+
+function iu_e2_safe_name($relative) {
+    $slash = strrpos($relative, '/');
+    $name = strtolower($slash === false ? $relative : substr($relative, $slash + 1));
+    return $name !== '' && $name[0] !== '.' &&
+        !array_intersect(array_slice(explode('.', $name), 1, -1), iu_e2_script_tokens());
+}
+
 function iu_e2_scope($input, $baseurl) {
     $profile = $input['profile'] ?? '';
     $scope = [
@@ -47,7 +63,7 @@ function iu_e2_scope($input, $baseurl) {
                 $dirs[$dir] = true;
             } else {
                 $file = substr($line, strlen($root));
-                if (strpos($line, $root) !== 0 ||
+                if (strpos($line, $root) !== 0 || !iu_e2_safe_name($file) ||
                     !preg_match('~\A(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.(?:jpe?g|png)\z~i', $file)) {
                     $errors[] = $where . 'Δώστε πλήρες URL JPG, JPEG ή PNG στις μεταφορτώσεις αυτού του ιστοτόπου, χωρίς παραμέτρους ή ειδικούς χαρακτήρες.';
                     continue;
@@ -92,7 +108,7 @@ function iu_e2_level($profile, $dir) {
 
 // Coverage of attachment paths only. Neither filesystem access nor cache status is implied.
 function iu_e2_match($scope, $relative) {
-    if (!is_string($relative) || !preg_match('~\.(?:jpe?g|png)\z~i', $relative) ||
+    if (!is_string($relative) || !iu_e2_safe_name($relative) || !preg_match('~\.(?:jpe?g|png)\z~i', $relative) ||
         preg_match('~[\x00-\x20\x7f-\xff%;?#\\\\]|(?:^|/)\.{1,2}/|^/|//~', $relative)) {
         return false;
     }
@@ -131,6 +147,14 @@ function iu_e2_rules($scope) {
     }
     foreach ($scope['dirs'] as $dir) {
         $paths[] = iu_e2_level_expression($prefix . $dir, false);
+    }
+    // Explicit paths already satisfy the same policy. Only open levels need runtime guards.
+    if ($paths) {
+        $open = '(' . implode(' or ', $paths) . ') and not http.request.uri.path contains "/."';
+        foreach (iu_e2_script_tokens() as $token) {
+            $open .= ' and not lower(http.request.uri.path) contains ".' . $token . '."';
+        }
+        $paths = ['(' . $open . ')'];
     }
     if ($scope['files']) {
         $urls = [];
