@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.0.7 - 2026-12-21
+
+- Fix: Recognize file-specific access restrictions for non-image files when checking CDN compatibility with CompressX and Converter for Media. Keep blocking protected images, uncertain rules and incomplete checks for double extensions.
+
 ## 3.0.6 - 2026-12-21
 
 - Improve: Disable image cache activation when neither optimizer is active. The Cloudflare guide defaults to all JPG, JPEG and PNG uploads and confirms the scope before copying inside the page.

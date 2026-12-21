@@ -81,6 +81,103 @@ function iu_image_settings_error($plugin) {
     return '';
 }
 
+// A PHP hardening pattern with a dot alternative also matches e.g. photo.php.jpg.
+// Check the current tree only for this ambiguous case. Never follow links or
+// accept a partial scan. No inventory is cached between checks.
+function iu_image_script_tree_clear($dir) {
+    $left = 100000;
+    $deadline = microtime(true) + 2;
+    try {
+        $items = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::SELF_FIRST
+        );
+        foreach ($items as $file) {
+            if (--$left < 0 || microtime(true) > $deadline || $items->getDepth() >= 64 ||
+                $file->isLink() || !$file->isReadable()) return false;
+            if ($file->isDir()) continue;
+            $name = $file->getFilename();
+            if (!$file->isFile() || (preg_match('/\.(?:jpe?g|png|webp|avif)$/i', $name) &&
+                preg_match('/\.(?:php[0-9]?|phtml|phar)\./i', $name))) return false;
+        }
+    } catch (RuntimeException $e) {
+        return false;
+    }
+    return microtime(true) <= $deadline;
+}
+
+// Recognise a small, provable subset. Never evaluate arbitrary server regexes
+// or infer safety from a handful of sample filenames.
+function iu_image_file_scope($kind, $pattern) {
+    if ($kind === 'files') {
+        if (!preg_match('/^(?:[a-z0-9_.-]+|\*)\.([a-z0-9]+)$/iD', $pattern, $m)) return 'unknown';
+        return preg_match('/^(?:php[0-9]?|phtml|phar|ini|log|txt|sql|conf)$/iD', $m[1]) ? 'safe' : 'unknown';
+    }
+    // Only a literal extension or a flat group, with an explicit boundary.
+    if (substr($pattern, 0, 4) === '(?i)') $pattern = substr($pattern, 4);
+    $boundary = '(?:$|\.)';
+    $scripts = substr($pattern, -strlen($boundary)) === $boundary;
+    if (substr($pattern, 0, 2) !== '\.' || (!$scripts && substr($pattern, -1) !== '$')) return 'unknown';
+    $suffix = substr($pattern, 2, $scripts ? -strlen($boundary) : -1);
+    if (preg_match('/^\((?:\?:)?([a-z0-9|\[\]?\-]+)\)$/iD', $suffix, $m)) {
+        $extensions = explode('|', $m[1]);
+    } else {
+        $extensions = array($suffix);
+    }
+    foreach ($extensions as $ext) {
+        if (preg_match('/^(?:php(?:[0-9]|\[0-9\]\?)?|phtml|phar)$/iD', $ext)) continue;
+        if ($scripts || !in_array(strtolower($ext), array('ini','log','txt','sql','conf'), true)) return 'unknown';
+    }
+    return $scripts ? 'scripts' : 'safe';
+}
+
+function iu_image_access_clear($text, $dir) {
+    if (preg_match('/\b(?:no-store|noindex)\b|[\x00-\x08\x0B\x0C\x0E-\x1F]/i', $text) !== 0) return false;
+    $scope = null;
+    $body = '';
+    $scan = false;
+    // Do not split a megabyte of empty lines into a large PHP array.
+    $length = strlen($text);
+    for ($offset = 0; $offset < $length; $offset += $size + 1) {
+        $size = strcspn($text, "\r\n", $offset);
+        $line = substr($text, $offset, $size);
+        $line = trim($line, " \t");
+        if ($line === '' || $line[0] === '#') continue;
+        // A continuation can change which directive or container is being parsed.
+        if (substr($line, -1) === '\\' || $line[0] === '"' || $line[0] === "'" ||
+            substr($line, 0, 3) === "\xEF\xBB\xBF") return false;
+        if (preg_match('~^<(Files(?:Match)?)\s+("[^"]+"|[^\s"<>]+)\s*>$~iD', $line, $m)) {
+            if ($scope !== null) return false;
+            $kind = strtolower($m[1]);
+            $scope = iu_image_file_scope($kind, trim($m[2], '"'));
+            $body = '';
+            continue;
+        }
+        if (preg_match('~^</(Files(?:Match)?)\s*>$~iD', $line, $m)) {
+            if (!$scope || $kind !== strtolower($m[1])) return false;
+            $scope = null;
+            continue;
+        }
+        if (preg_match('~^<\s*/?\s*Files|^</?Require|^(?:AuthType|AuthUserFile|AuthGroupFile|AuthMerging|Order|Satisfy|Allow\s+from)\b~i', $line)) return false;
+        if (!preg_match('/^(?:Require|Deny)\b/i', $line) || preg_match('/^Require\s+all\s+granted$/iD', $line)) {
+            if ($scope) {
+                if ($body === 'deny') return false;
+                $body = 'other';
+            }
+            continue;
+        }
+        if (!$scope || $body !== '' || $scope === 'unknown' ||
+            !preg_match('/^(?:Require\s+all\s+denied|Deny\s+from\s+all)$/iD', $line)) return false;
+        $body = 'deny';
+        if ($scope === 'scripts') $scan = true;
+    }
+    if ($scope !== null) return false;
+    if ($scan && !iu_image_script_tree_clear($dir)) {
+        throw new RuntimeException('Πιθανός περιορισμός πρόσβασης σε εικόνες. Βρέθηκε διπλή επέκταση PHP ή δεν ολοκληρώθηκε ο έλεγχος αρχείων.');
+    }
+    return true;
+}
+
 // Read only on transitions, Hosting inspection and native rule generation.
 function iu_image_files($plugin, $rollback = false) {
     $cx = $plugin === IU_IMAGE_CX;
@@ -121,7 +218,7 @@ function iu_image_files($plugin, $rollback = false) {
             ($text = @file_get_contents($path)) === false) {
             throw new RuntimeException('Ελέγξτε διαδρομές και δικαιώματα των .htaccess.');
         }
-        if (!$rollback && preg_match('~^\s*(?:AuthType|AuthUserFile|Require\s+(?!all granted)|Deny from|.*\bno-store\b|.*\bnoindex\b)~im', $text)) {
+        if (!$rollback && !iu_image_access_clear($text, $dir)) {
             throw new RuntimeException('Εντοπίστηκε περιορισμός πρόσβασης ή αποθήκευσης.');
         }
         $files[] = $text;

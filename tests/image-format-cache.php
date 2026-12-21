@@ -91,9 +91,145 @@ function toggle_image($on,$expect=true,$confirm=true){
     $result=iu_image_save($after,$before);
     check_image(($result===true)===$expect,($on?'ON':'OFF').($expect?'':' blocked').(is_wp_error($result)?' '.$result->message:''));
 }
+// Run the same preflight on both real writers, including Save and rollback.
+function check_access_scopes($plugin) {
+    global $root,$content_rules,$cron_guard,$php_guard;
+    $label=$plugin===IU_IMAGE_CX?'CompressX':'Converter';
+    $paths=[$root,$content_rules,WP_CONTENT_DIR.'/uploads/.htaccess'];
+    if ($plugin===IU_IMAGE_CF) $paths[]=WP_CONTENT_DIR.'/uploads-webpc/.htaccess';
+    $old=array_map('file_get_contents',$paths);
+    file_put_contents($root,str_replace($cron_guard,'',$old[0]));
+    file_put_contents($content_rules,str_replace($php_guard,'',$old[1]));
+    check_image(str_contains(iu_image_status(),'Διαθέσιμη για'),"$label original baseline without restrictions");
+    file_put_contents($root,$old[0]);
+    file_put_contents($content_rules,$old[1]);
+    check_image(str_contains($old[0],$cron_guard) && str_contains($old[1],$php_guard) &&
+        str_contains(iu_image_status(),'Διαθέσιμη για'),"$label pilot blocks accepted");
+
+    $deny="Require all denied";
+    foreach ([
+        'plain grant'=>"Require all granted\n# Require all denied",
+        'different literal'=>"<Files tasks.php>\n$deny\n</Files>",
+        'glob'=>"<Files \"*.phtml\">\nDeny from all\n</Files>",
+        'anchored PHP'=>'<FilesMatch "\.php$">'."\n$deny\n</FilesMatch>",
+        'case and CRLF'=>"<fIlEsMaTcH \"(?i)\\.(php|phar)$\">\r\n# comment\r\n\tREQUIRE all denied\r\n</FILESMATCH>",
+    ] as $name=>$rule) {
+        file_put_contents($root,$old[0]."\n".$rule."\n");
+        check_image(str_contains(iu_image_status(),'Διαθέσιμη για'),"$label allows $name");
+    }
+    $cases=[
+        'global'=>$deny,
+        'whitespace'=>"  rEqUiRe\tall\tdenied  ",
+        'legacy'=>"Deny\tfrom all",
+        'auth'=>"AuthType Basic\nAuthUserFile /private/users\nRequire valid-user",
+        'ip'=>'Require ip 192.0.2.0/24',
+        'conditional'=>"<IfModule mod_authz_core.c>\n$deny\n</IfModule>",
+        'sibling'=>$cron_guard."\n".$deny,
+        'mixed'=>$cron_guard."\n<Files \"private.png\">\n$deny\n</Files>",
+        'glob'=>"<Files *.JpEg>\n$deny\n</Files>",
+        'sidecar'=>"<Files \"photo.jpg.webp\">\n$deny\n</Files>",
+        'media regex'=>'<FilesMatch "(?i)\.(jpg|png|avif)$">'."\n$deny\n</FilesMatch>",
+        'mixed extensions'=>str_replace('phar','phar|webp',$php_guard),
+        'unanchored'=>'<FilesMatch "\.php">'."\n$deny\n</FilesMatch>",
+        'unknown'=>'<FilesMatch "^(?!safe).*">'."\n$deny\n</FilesMatch>",
+        'invalid regex'=>'<FilesMatch "[">'."\n$deny\n</FilesMatch>",
+        'grant and deny'=>"<RequireAll>\nRequire all granted\nRequire not ip 192.0.2.3\n</RequireAll>",
+        'quoted directive'=>'"Require" all denied',
+        'script or media'=>'<FilesMatch "\.php|jpg$">'."\n$deny\n</FilesMatch>",
+        'unknown extension'=>'<Files "*.svg">'."\n$deny\n</Files>",
+        'unterminated quote'=>"<Files \"script.php>\n$deny\n</Files>",
+        'unknown inner scope'=>"<Files *.php>\n<IfModule mod_authz_core.c>\n$deny\n</IfModule>\n</Files>",
+        'nested'=>"<Files *.php>\n$cron_guard\n</Files>",
+        'mismatched'=>str_replace('</Files>','</FilesMatch>',$cron_guard),
+        'unclosed'=>str_replace('</Files>','',$cron_guard),
+        'continuation'=>"Requi\\\nre all denied",
+        'ambiguous grant'=>'Require all granted extra',
+        'extra directive'=>str_replace($deny,"Require all granted\n$deny",$cron_guard),
+        'no-store'=>$cron_guard."\nHeader set Cache-Control \"no-store\"",
+        'noindex'=>$php_guard."\nHeader set X-Robots-Tag noindex",
+    ];
+    foreach ($cases as $name=>$rule) {
+        file_put_contents($root,$old[0]."\n".$rule."\n");
+        check_image(str_contains(iu_image_status(),'περιορισμός πρόσβασης'),"$label rejects $name");
+    }
+    file_put_contents($root,$old[0]);
+    foreach ($paths as $i=>$path) {
+        file_put_contents($path,"\n<Files *.jpg>\n$deny\n</Files>\n",FILE_APPEND);
+        $blocked=array_map('file_get_contents',$paths);
+        toggle_image(true,false);
+        check_image($blocked===array_map('file_get_contents',$paths) && !iu_image_owner() &&
+            !get_option('iu_image_recovery'),"$label restricted file $i untouched");
+        file_put_contents($path,$old[$i]);
+    }
+    $sub=WP_CONTENT_DIR.'/uploads/nested';
+    mkdir($sub);
+    // Synthetic inventory only. Exercise ordinary files as well as late additions.
+    $names=[];
+    foreach (['jpg'=>1982,'jpg.webp'=>1983,'png'=>456] as $ext=>$count) {
+        for ($i=0;$i<$count;++$i) $names[]="$sub/fixture-$i.$ext";
+    }
+    foreach ($names as $path) touch($path);
+    $start=microtime(true);
+    $status=iu_image_status();
+    check_image(str_contains($status,'Διαθέσιμη για'),"$label 4421 public names in ".round((microtime(true)-$start)*1000)." ms");
+    foreach ($names as $path) unlink($path);
+    foreach (['photo.php.JPG','x.PhP8.jpeg','a.PHTML.backup.png','x.phar.avif','x.php.png.webp'] as $name) {
+        touch("$sub/$name");
+        check_image(str_contains(iu_image_status(),'περιορισμός πρόσβασης'),"$label script overlap $name");
+        toggle_image(true,false);
+        unlink("$sub/$name");
+    }
+    // A name collision is relevant only below the directory that owns the rule.
+    $outside=ABSPATH.'outside.php.jpg';
+    touch($outside);
+    check_image(str_contains(iu_image_status(),'Διαθέσιμη για'),"$label unrelated tree excluded");
+    unlink($outside);
+    symlink($sub,"$sub/loop");
+    check_image(str_contains(iu_image_status(),'περιορισμός πρόσβασης'),"$label symlink blocks incomplete scan");
+    unlink("$sub/loop");
+    chmod($sub,0000);
+    clearstatcache();
+    check_image(str_contains(iu_image_status(),'περιορισμός πρόσβασης'),"$label unreadable directory");
+    chmod($sub,0755);
+    clearstatcache();
+    rmdir($sub);
+    check_image(str_contains(iu_image_status(),'Διαθέσιμη για'),"$label no stale negative result");
+    toggle_image(true);
+    file_put_contents($root,"\n$deny\n",FILE_APPEND);
+    check_image(str_contains(iu_image_status(),'περιορισμός πρόσβασης'),"$label new restriction while ON");
+    if ($plugin===IU_IMAGE_CF) {
+        do_action('webpc_refresh_loader',true);
+        check_image(!has_filter(IU_IMAGE_FILTER) && get_option('iu_image_recovery')===IU_IMAGE_CF &&
+            str_contains(file_get_contents($content_rules),'Cache-Control "private"'),
+            'Converter regeneration under a new restriction restores private');
+    }
+    toggle_image(false);
+    check_image(!iu_image_owner() && !get_option('iu_image_recovery') &&
+        file_get_contents($root)===$old[0]."\n$deny\n" &&
+        str_contains(file_get_contents($content_rules),$php_guard),"$label rollback preserves restrictions");
+    file_put_contents($root,$old[0]);
+    iu_image_verify($plugin,iu_image_files($plugin),true,false);
+}
+
 $options=['blog_public'=>1,'compressx_output_format_avif'=>1,'compressx_output_format_webp'=>0];
 $root=ABSPATH.'.htaccess';
-$custom="Header merge Vary Origin\n# BEGIN LSCACHE\n# untouched\n# END LSCACHE\n";
+// Exact access blocks from the pilot, applied to synthetic site trees only.
+$cron_guard=<<<'RULE'
+<Files "wp-cron.php">
+  Require all denied
+</Files>
+RULE;
+$php_guard=<<<'RULE'
+<FilesMatch "(?i)\.(?:php[0-9]?|phtml|phar)(?:$|\.)">
+    Require all denied
+</FilesMatch>
+RULE;
+$cron_guard=str_replace("\r\n","\n",$cron_guard);
+$php_guard=str_replace("\r\n","\n",$php_guard);
+$content_rules=WP_CONTENT_DIR.'/.htaccess';
+file_put_contents($content_rules,$php_guard."\n");
+
+$custom=$cron_guard."\n"."Header merge Vary Origin\n# BEGIN LSCACHE\n# untouched\n# END LSCACHE\n";
 file_put_contents($root,$custom);
 do_action('activate_'.IU_PLUGIN_BASENAME,false);
 check_image(get_option('istodata_utilities_settings')['hosting']['image_format_cache']===false,'default OFF');
@@ -111,6 +247,7 @@ $options['active_plugins']=[IU_IMAGE_CX];
 $cx=new CompressX_Webp_Rewrite();
 $cx->create_rewrite_rules();
 check_image(str_contains(iu_image_status(),'Διαθέσιμη για CompressX (AVIF)') && str_contains(iu_image_status(),'παλιά αρχεία WebP'),'CompressX available');
+check_access_scopes(IU_IMAGE_CX);
 toggle_image(true,false,false);
 chmod($root,0444);
 clearstatcache();
@@ -151,6 +288,7 @@ foreach ([WP_CONTENT_DIR,WP_CONTENT_DIR.'/uploads'] as $dir) file_put_contents($
 $options['active_plugins']=[IU_IMAGE_CF];
 do_action('webpc_refresh_loader',true);
 $native = WP_CONTENT_DIR.'/.htaccess';
+check_access_scopes(IU_IMAGE_CF);
 $inert = file_get_contents($native);
 check_image(str_contains(iu_image_status(),'Διαθέσιμη για Converter for Media (WebP)') &&
     str_contains(iu_image_status(),'χωρίς WebP'),'Converter available');
