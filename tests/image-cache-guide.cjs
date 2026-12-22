@@ -5,9 +5,9 @@ const { readFileSync } = require('node:fs');
 const { JSDOM } = require('jsdom');
 const cwd = require('node:path').resolve(__dirname, '..');
 const panel = execFileSync('php', ['-r',
-    'ob_start();require "tests/settings-navigation.php";ob_end_clean();$optimizer=IU_IMAGE_CX;$settings["hosting"]["image_format_cache"]=IU_IMAGE_CX;echo hosting_panel(true);'
+    'ob_start();require "tests/settings-navigation.php";ob_end_clean();$manager=true;$optimizer=IU_IMAGE_CX;$settings["hosting"]["image_format_cache"]=IU_IMAGE_CX;echo performance_panel(true);'
 ], { cwd, encoding: 'utf8' });
-const dom = new JSDOM('<div class="iu-kit" data-tab="host"><form id="iu-settings">' + panel +
+const dom = new JSDOM('<div class="iu-kit" data-tab="perf"><form id="iu-settings">' + panel +
     '<div id="savebar"><button type="button" id="undo">Undo</button><button id="submit">Save</button></div></form></div>',
     { url: 'https://example.test/wp-admin/', runScripts: 'outside-only' });
 const w = dom.window;
@@ -80,11 +80,26 @@ async function run() {
         'starts_with(http.request.uri.path, "/wp-content/uploads/") and http.request.uri.path.extension in {"jpg" "jpeg" "png"})');
     assert(q('#submit').disabled);
     assert.equal(serialized(), original);
-    q('#istodata_hosted').click();
-    assert(q('#storage').hidden && q('a[href="#storage"]').hidden);
+    assert(!q('#istodata_hosted') && !q('#storage'));
+    q('#disable_image_sizes').click();
+    assert(!q('#submit').disabled);
     q('#undo').click();
     await new Promise(resolve => setImmediate(resolve));
-    assert(!q('#storage').hidden && !copy.disabled && mode.value === 'uploads' && output.textContent.includes('starts_with') && q('#submit').disabled);
+    assert(!q('#disable_image_sizes').checked && !copy.disabled && mode.value === 'uploads' && output.textContent.includes('starts_with') && q('#submit').disabled);
+    const host = new JSDOM('<div class="iu-kit" data-tab="host"><form id="iu-settings">' +
+        execFileSync('php', ['-r', 'ob_start();require "tests/settings-navigation.php";ob_end_clean();echo $hosting_panel;'], {cwd, encoding:'utf8'}) +
+        '<div id="savebar"><button type="button" id="undo">Undo</button><button id="submit">Save</button></div></form></div>',
+        {url:'https://example.test/wp-admin/',runScripts:'outside-only'});
+    try {
+        host.window.eval(readFileSync(cwd + '/assets/js/settings.js', 'utf8'));
+        const h = selector => host.window.document.querySelector(selector);
+        assert(!h('#image_format_cache') && !h('#iu-cdn-copy'));
+        h('#istodata_hosted').click();
+        assert(h('#storage').hidden && h('a[href="#storage"]').hidden);
+        h('#undo').click();
+        await new Promise(resolve => setImmediate(resolve));
+        assert(!h('#storage').hidden && !h('a[href="#storage"]').hidden);
+    } finally { host.window.close(); }
     let saves = 0;
     form.addEventListener('submit', event => { if (!event.defaultPrevented) saves++; event.preventDefault(); });
     q('#image_format_cache').click();

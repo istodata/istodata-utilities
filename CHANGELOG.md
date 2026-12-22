@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.2.1 - 2026-12-22
+
+- Improve: Move CDN settings into Performance → Images directly below the default image sizes option. Show a single warning when no supported optimizer is active. Old Hosting links also work when only the URL fragment changes. Existing settings, ISTODATA administrator access and Legacy rollback are preserved.
+
 ## 3.2.0 - 2026-12-22
 
 ### New

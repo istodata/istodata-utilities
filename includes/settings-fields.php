@@ -5,6 +5,9 @@ require_once __DIR__ . '/settings-schema.php';
 
 // Server-side editability. Parent choices are evaluated separately against the submitted draft.
 function iu_kit_available($field) {
+    if ($field['key'] === 'image_format_cache') {
+        return current_user_can('manage_options') && iu_is_istodata_user();
+    }
     if ($field['tab'] === 'el' && !is_plugin_active('elementor/elementor.php')) {
         return false;
     }
@@ -328,6 +331,7 @@ function iu_kit_render_field($field, $settings) {
     $value = iu_kit_field_value($field, $settings);
     $name = 'istodata_utilities_settings[' . $field['group'] . '][' . $key . ']';
     if ($key === 'image_format_cache') {
+        if (!iu_kit_available($field)) return;
         if (!$value) {
             require_once __DIR__ . '/image-e2.php';
             iu_e2_panel();

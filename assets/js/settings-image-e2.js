@@ -30,7 +30,7 @@
         check.disabled = false;
         for (const id of ['issues', 'library', 'output', 'initial', 'status']) field(id).replaceChildren();
         state.className = 'chip';
-        state.textContent = 'Δεν έχει ελεγχθεί';
+        state.textContent = state.hidden ? '' : 'Δεν έχει ελεγχθεί';
     }
 
     function coverage(data) {
@@ -115,13 +115,15 @@
                 return;
             }
             field('optimizer').textContent = data.optimizer;
+            field('optimizer').className = data.missingOptimizer ? 'chip orange' : '';
+            state.hidden = Boolean(data.missingOptimizer);
             if (data.library) coverage(data.library);
             const issues = field('issues');
             issues.replaceChildren();
             for (const message of [...data.errors, ...data.warnings]) {
                 if (message !== data.optimizer) append(issues, 'p', message);
             }
-            state.textContent = data.errors.length ? 'Απαιτείται ενέργεια' : 'Ο τοπικός έλεγχος ολοκληρώθηκε';
+            state.textContent = state.hidden ? '' : data.errors.length ? 'Απαιτείται ενέργεια' : 'Ο τοπικός έλεγχος ολοκληρώθηκε';
             state.className = data.errors.length ? 'chip orange' : 'chip';
             proof = data.proof;
             field('approval').hidden = !proof;

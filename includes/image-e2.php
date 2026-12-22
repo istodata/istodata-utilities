@@ -1,7 +1,7 @@
 <?php
 defined('ABSPATH') || exit;
 
-// Only the Hosting panel and its authenticated AJAX action load this file.
+// Only the Performance panel and its authenticated AJAX action load this file.
 function iu_e2_allowed() {
     return current_user_can('manage_options') && iu_is_istodata_user();
 }
@@ -79,7 +79,7 @@ function iu_e2_ajax() {
         wp_send_json_error('Η αποθήκευση της επιλογής απέτυχε.', 500);
     }
     wp_send_json_success(array(
-        'id' => $id, 'optimizer' => $optimizer, 'library' => $library,
+        'id' => $id, 'optimizer' => $optimizer, 'missingOptimizer' => !$plugin, 'library' => $library,
         'errors' => array_values(array_unique($errors)), 'warnings' => array_merge($scope['warnings'], $library['errors'] ?? array()),
         'lengths' => array_map('strlen', $rules),
         'proof' => $errors ? '' : wp_create_nonce($action),
@@ -98,8 +98,8 @@ function iu_e2_panel() {
          data-nonce="<?php echo esc_attr(wp_create_nonce('iu_e2')); ?>">
         <strong>Συμβατότητα εικόνων με την cache του CDN</strong>
         <p>Το Kit δημιουργεί τέσσερις κανόνες για δημόσιες εικόνες JPG, JPEG και PNG. Τους εφαρμόζετε στο Cloudflare. Το Kit δεν αλλάζει τις ρυθμίσεις του server ή του CDN.</p>
-        <p><strong id="iu-e2-optimizer"><?php echo esc_html(iu_e2_optimizer_label($plugin)); ?></strong>
-            <span id="iu-e2-state" class="chip <?php echo $problem ? 'orange' : ''; ?>"><?php echo $problem ? 'Απαιτείται ενέργεια' : 'Δεν έχει ελεγχθεί'; ?></span></p>
+        <p><strong id="iu-e2-optimizer"<?php if (!$plugin) echo ' class="chip orange"'; ?>><?php echo esc_html(iu_e2_optimizer_label($plugin)); ?></strong>
+            <span id="iu-e2-state"<?php if (!$plugin) echo ' hidden'; ?> class="chip <?php echo $problem ? 'orange' : ''; ?>"><?php if ($plugin) echo $problem ? 'Απαιτείται ενέργεια' : 'Δεν έχει ελεγχθεί'; ?></span></p>
         <p id="iu-e2-initial"><?php echo esc_html($plugin && $plugin !== 'multiple' ? $problem : ''); ?></p>
         <div class="iu-e2-inputs">
             <label for="iu-e2-profile">Ποιες εικόνες είναι δημόσιες;</label>

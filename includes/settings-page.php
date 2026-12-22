@@ -289,6 +289,18 @@ function iu_settings_page() {
                     if (entry && entry.url.startsWith(<?php echo wp_json_encode(iu_kit_url('admin') . '#'); ?>)) location.replace(entry.url);
                 })();
             </script>
+        <?php elseif (!$error && $tab==='host' && isset($tabs['host'])): ?>
+            <script>
+                (() => {
+                    const redirectImageCache = () => {
+                        if (location.hash === '#image_format_cache') {
+                            location.replace(<?php echo wp_json_encode(iu_kit_url('perf','image_format_cache')); ?>);
+                        }
+                    };
+                    window.addEventListener('hashchange', redirectImageCache);
+                    redirectImageCache();
+                })();
+            </script>
         <?php elseif ($tab==='admin' && isset($tabs['host'])): ?>
             <script>if (location.hash === '#documentation_url') location.replace(<?php echo wp_json_encode(iu_kit_url('host','documentation_url')); ?>);</script>
         <?php elseif ($tab==='wp' && isset($tabs['mail'])): ?>

@@ -126,7 +126,7 @@ function iu_kit_merge_form($tab, $settings, $draft = false) {
 
 function iu_kit_draft($tab, $settings) {
     $draft = iu_kit_merge_form($tab, $settings, true);
-    if ($tab === 'host' && !is_wp_error($draft)) {
+    if ($tab === 'perf' && !is_wp_error($draft)) {
         $draft['hosting']['image_format_cache'] = $settings['hosting']['image_format_cache'] ?? false;
     }
     return is_wp_error($draft) ? $settings : $draft;
@@ -136,6 +136,10 @@ function iu_kit_draft($tab, $settings) {
 function iu_kit_save($tab, $settings) {
     $current = get_option('istodata_utilities_settings', $settings);
     if (!current_user_can('manage_options') || ($tab === 'host' && !iu_is_istodata_user())) {
+        return new WP_Error('iu_forbidden', 'Δεν έχετε πρόσβαση σε αυτή την ενότητα.');
+    }
+    $image_input = $tab === 'perf' ? ($_POST['istodata_utilities_settings']['hosting']['image_format_cache'] ?? null) : null;
+    if ($image_input !== null && !iu_is_istodata_user()) {
         return new WP_Error('iu_forbidden', 'Δεν έχετε πρόσβαση σε αυτή την ενότητα.');
     }
     if (($_POST['iu_complete'] ?? '') !== '1' || !is_string($_POST['iu_snapshot'] ?? null)) {
@@ -150,8 +154,7 @@ function iu_kit_save($tab, $settings) {
         && !iu_kit_remember_typed_js($current)) {
         return new WP_Error('iu_write_failed', 'Δεν αποθηκεύτηκαν οι αλλαγές. Δεν ήταν δυνατή η διατήρηση της πρόσβασης στο Typed.js.');
     }
-    $image_input = $_POST['istodata_utilities_settings']['hosting']['image_format_cache'] ?? null;
-    if ($tab === 'host' && $image_input !== null &&
+    if ($image_input !== null &&
         ($image_input === '1') !== (!empty($current['hosting']['image_format_cache']) || (bool) get_option('iu_image_recovery'))) {
         return iu_image_save($next, $current);
     }

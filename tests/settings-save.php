@@ -127,16 +127,38 @@ $agency = false;
 submit_kit('host', array('hosting' => array('istodata_hosted' => '1', 'observations' => 'blocked')), 'iu_forbidden');
 $agency = true;
 submit_kit('host', array('hosting' => array('istodata_hosted' => '1', 'storage_limit' => '0.1', 'observations' => ' <b>OK</b> ')));
-submit_kit('host', array('hosting'=>array('image_format_cache'=>'bad')), 'iu_invalid');
-submit_kit('host', array('hosting'=>array('image_format_cache'=>'1')), 'iu_invalid');
+submit_kit('perf', array('hosting'=>array('image_format_cache'=>'bad')), 'iu_invalid');
+submit_kit('perf', array('hosting'=>array('image_format_cache'=>'1')), 'iu_invalid');
 $db['hosting']['image_format_cache'] = 'compressx/compressx.php';
-submit_kit('host', array('hosting'=>array('image_format_cache'=>'1')));
+submit_kit('perf', array('hosting'=>array('image_format_cache'=>'1')));
 check_save($db['hosting']['image_format_cache'] === 'compressx/compressx.php', 'Unchanged image adapter preserved without regeneration');
 submit_kit('host', array('hosting'=>array('image_format_cache'=>'1', 'storage_limit'=>'6')));
 check_save($db['hosting']['storage_limit'] === '6' && $db['hosting']['image_format_cache'] === 'compressx/compressx.php',
     'Changing storage limit preserves the confirmed image adapter');
 submit_kit('host', array('hosting'=>array('storage_limit'=>'0.1')));
 check_save($db['hosting']['image_format_cache'] === 'compressx/compressx.php', 'Partial Hosting save preserves image adapter');
+$_POST['istodata_utilities_settings'] = array('hosting'=>array('image_format_cache'=>'0'));
+check_save(iu_kit_draft('perf', $db)['hosting']['image_format_cache'] === 'compressx/compressx.php', 'Failed save preserves Legacy owner');
+$stale = iu_kit_snapshot('perf', $db);
+$db['hosting']['image_format_cache'] = false;
+submit_kit('perf', array('hosting'=>array('image_format_cache'=>'0')), 'iu_conflict', array('iu_snapshot'=>$stale));
+$db['hosting']['image_format_cache'] = 'compressx/compressx.php';
+$agency = false;
+submit_kit('perf', array('hosting'=>array('image_format_cache'=>'0')), 'iu_forbidden');
+submit_kit('perf', array());
+$agency = true;
+submit_kit('host', array('hosting'=>array('image_format_cache'=>'0')));
+check_save($db['hosting']['image_format_cache'] === 'compressx/compressx.php', 'Only Performance owns Legacy');
+function iu_image_save($next, $current) {
+    check_save($current['hosting']['image_format_cache'] === 'compressx/compressx.php' &&
+        $next['hosting']['image_format_cache'] === false, 'Legacy OFF dispatched from Performance');
+    return update_option('istodata_utilities_settings',$next);
+}
+submit_kit('perf', array('optimizations'=>array('native_image_resizing'=>'1'), 'hosting'=>array('image_format_cache'=>'1')));
+check_save($db['hosting']['image_format_cache'] === 'compressx/compressx.php', 'Native resize preserves the Legacy adapter');
+submit_kit('perf',array('hosting'=>array('image_format_cache'=>'0')));
+check_save($db['optimizations']['native_image_resizing'] === true, 'Legacy rollback preserves native resizing');
+check_save(!$db['hosting']['image_format_cache'], 'Legacy disabled');
 unset($db['hosting']['image_format_cache']);
 check_save($db['hosting']['storage_limit'] === '0.1' && $db['hosting']['observations'] === 'OK', 'Hosting inputs');
 check_save($db['dashboard']['documentation_url'] === 'https://manual.test/', 'Guide retained after reactivation');

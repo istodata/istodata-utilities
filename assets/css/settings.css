@@ -221,7 +221,8 @@
 .iu-kit .iu-cdn-builder [role=status] { margin-bottom: 0; }
 .iu-kit .field.iu-e2 { min-width: 0; max-width: 85ch; overflow-wrap: anywhere; }
 .iu-kit .iu-e2 p:not(:empty) { margin: 6px 0 10px; }
-.iu-kit .iu-e2 .chip { margin: 0 0 0 6px; }
+.iu-kit .iu-e2 .chip { margin: 0; }
+.iu-kit .iu-e2 #iu-e2-state { margin-left: 6px; }
 .iu-kit .iu-e2 details.iu-cdn-guide { margin-left: 0; }
 .iu-kit .iu-e2 details, .iu-kit .iu-e2 label { margin: 12px 0 8px; }
 .iu-kit .iu-e2 :is(button,select,textarea) { max-width: 100%; white-space: normal; }

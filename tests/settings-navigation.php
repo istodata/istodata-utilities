@@ -17,7 +17,7 @@ function iu_dashboard_catalog() { return array('demo'=>'Activity'); }
 function get_post_types($args, $output) {
     return array('post'=>(object)array('label'=>'Posts'), 'real_brides'=>(object)array('label'=>'Real Brides'));
 }
-function get_option($key, $default=false) { return $key === 'istodata_utilities_settings' ? $GLOBALS['settings'] : $default; }
+function get_option($key, $default=false) { if ($key === 'iu_image_recovery') return $GLOBALS['recovery'] ?? $default; return $key === 'istodata_utilities_settings' ? $GLOBALS['settings'] : $default; }
 function admin_url($path) { return 'https://example.test/wp-admin/' . $path; }
 function wp_unslash($value) { return $value; }
 function wp_create_nonce($action) { return 'fixture'; }
@@ -149,16 +149,20 @@ unset($settings['additional']);
 verify_navigation(array_column($index,'url','key')['documentation_url'] === iu_kit_url('host','documentation_url'), 'Guide search destination');
 $hosting_fields = array_filter(iu_kit_visible_fields(), static function ($field) { return $field['tab'] === 'host'; });
 verify_navigation(array_values(array_unique(array_column($hosting_fields, 'section'))) ===
-    array('Υπηρεσία και χώρος', 'Εικόνες και CDN', 'Πρόσβαση στον ιστότοπο'), 'Hosting section order');
+    array('Υπηρεσία και χώρος', 'Πρόσβαση στον ιστότοπο'), 'Hosting section order');
 $image = array_column($index, null, 'key')['image_format_cache'];
+$_POST['iu_next'] = iu_kit_url('perf','image_format_cache');
+verify_navigation(iu_kit_destination('wp','wp') === iu_kit_url('perf').'&iu_saved=wp#image_format_cache', 'Save and jump to images');
+unset($_POST['iu_next']);
+verify_navigation($image['url'] === iu_kit_url('perf','image_format_cache') && $image['tab'] === 'Απόδοση', 'Image search targets Performance');
 verify_navigation($image['label'] === 'Συμβατότητα εικόνων με την cache του CDN' &&
     strpos($image['hint'], 'Image Format Cache Compatibility') !== false &&
     strpos($image['hint'], 'Το Kit δεν αλλάζει τις ρυθμίσεις του CDN') !== false, 'Greek image label and searchable English name');
-$warnings = explode("\n", array_column($hosting_fields, 'risk', 'key')['image_format_cache']);
+$warnings = explode("\n", array_column(iu_kit_visible_fields(), 'risk', 'key')['image_format_cache']);
 verify_navigation(count($warnings) === 4 && strpos($warnings[0], 'δημόσια') !== false &&
     strpos($warnings[1], 'Vary') !== false && strpos($warnings[2], 'BYPASS') !== false &&
     strpos($warnings[2], 'purge') !== false && strpos($warnings[3], 'WebP') !== false, 'Image confirmation checklist');
-// Render the real Hosting panel, including the read-only storage block.
+// Render Performance and Hosting separately, including the read-only storage block.
 const GB_IN_BYTES = 1073741824;
 const IU_IMAGE_CX = 'compressx/compressx.php';
 const IU_IMAGE_CF = 'webp-converter-for-media/webp-converter-for-media.php';
@@ -173,36 +177,51 @@ function iu_get_storage_breakdown() { return array('total'=>0,'files_with_overhe
 function iu_format_bytes($bytes) { return $bytes.' B'; }
 function number_format_i18n($n,$decimals) { return number_format($n,$decimals); }
 function esc_textarea($s) { return esc_html($s); }
-function hosting_panel($enabled) {
+function iu_metform_nonce_refresh_reason() { return ''; }
+function performance_panel($enabled) {
     ob_start();
-    iu_kit_render_fields('host',array('hosting'=>array('istodata_hosted'=>$enabled,'image_format_cache'=>iu_image_owner())));
+    iu_kit_render_fields('perf',array('hosting'=>array('istodata_hosted'=>$enabled,'image_format_cache'=>iu_image_owner())));
     return ob_get_clean();
 }
-$panel = hosting_panel(true);
+$panel = performance_panel(true);
 verify_navigation(strpos($panel, 'id="iu-e2-check"') !== false &&
     strpos($panel, 'name="istodata_utilities_settings[hosting][image_format_cache]"') === false &&
     strpos($panel, iu_image_status()) !== false, 'E2 without activation switch');
 $e2_panel = $panel;
+verify_navigation(strpos($panel, 'id="native_image_resizing"') !== false &&
+    strpos($panel, 'id="native_image_resizing"') < strpos($panel, 'id="disable_image_sizes"') &&
+    strpos($panel, 'id="disable_image_sizes"') < strpos($panel, 'id="image_format_cache"'), 'Native resizing and image sizes precede CDN');
+verify_navigation(substr_count($panel,'<h3>Εικόνες</h3>') === 1 &&
+    strpos($panel,'>Εικόνες και CDN<') === false &&
+    strpos($panel,'id="image_format_cache"') < strpos($panel,'<h3>CSS και εικονίδια</h3>'), 'Single Images section before CSS');
+verify_navigation(strpos(performance_panel(false), 'iu-e2-check') !== false, 'E2 independent of hosting plan');
 $settings['hosting']['image_format_cache'] = IU_IMAGE_CX;
-$panel = hosting_panel(true);
+$panel = performance_panel(true);
 verify_navigation(strpos($panel, 'iu-e2-check') === false && strpos($panel, 'Legacy') !== false, 'Legacy isolated');
 ob_start();
-iu_kit_render_fields('host', array('hosting'=>array('image_format_cache'=>true)));
+iu_kit_render_fields('perf', array('hosting'=>array('image_format_cache'=>true)));
 $cleanup_panel = ob_get_clean();
 verify_navigation(preg_match('/id="image_format_cache"[^>]+ checked/', $cleanup_panel) &&
     !preg_match('/id="image_format_cache"[^>]+ disabled/', $cleanup_panel), 'Existing setup can still be disabled');
+$legacy_panel = $panel;
+ob_start();
+iu_kit_render_fields('host', $settings);
+$panel = ob_get_clean();
+verify_navigation(strpos($panel, 'image_format_cache') === false && strpos($panel, 'Εικόνες και CDN') === false, 'Hosting excludes image settings');
 preg_match_all('/<section id="([^"]+)"/', $panel, $section_ids);
 preg_match_all('/<a href="#([^"]+)"/', $panel, $jump_ids);
-verify_navigation($section_ids[1] === array('sec0','storage','sec1','sec2') && $section_ids[1] === $jump_ids[1],
+verify_navigation($section_ids[1] === array('sec0','storage','sec1') && $section_ids[1] === $jump_ids[1],
     'Storage and jump links follow service with stable IDs');
 verify_navigation(strpos($panel,'data-poll=')!==false && strpos($panel,'id="iu-manual-calc"')!==false,'Storage controls preserved');
+$hosting_panel = $panel;
+$panel = $legacy_panel;
 verify_navigation(strpos($panel,'<details class="iu-cdn-guide">')!==false && strpos($panel,'data-host="example.test" data-path="/wp-content/uploads/"')!==false,
     'Closed guide and site-specific rule builder');
 verify_navigation(strpos($panel,'Use raw header values')!==false && strpos($panel,'Normalize values')!==false &&
     strpos($panel,'Bypass caching')!==false && strpos($panel,'MISS → HIT')!==false,'Manual Vary steps');
 verify_navigation(strpos($panel,'CompressX 0.9.40')!==false && strpos($panel,'Converter for Media Free 6.7.5')!==false,'Both guides without optimizer');
 foreach (array(IU_IMAGE_CX,IU_IMAGE_CF) as $optimizer) {
-    $external = hosting_panel(false);
+    $external = performance_panel(false);
     verify_navigation(!preg_match('/id="image_format_cache"[^>]+ disabled/', $external), 'Optimizer unlocks checkbox');
     verify_navigation(strpos($external,'id="storage"')===false && strpos($external,'href="#storage"')===false &&
         strpos($external,'id="iu-cdn-copy"')!==false,'External hosting keeps only the guide');
@@ -210,6 +229,11 @@ foreach (array(IU_IMAGE_CX,IU_IMAGE_CF) as $optimizer) {
         (strpos($external,'Converter for Media Free 6.7.5')!==false) === ($optimizer===IU_IMAGE_CF),'Optimizer-specific steps');
 }
 unset($optimizer, $settings['hosting']['image_format_cache']);
+$recovery = IU_IMAGE_CF;
+$pending = performance_panel(false);
+verify_navigation(strpos($pending,'Legacy') !== false && strpos($pending,'iu-e2-check') === false &&
+    preg_match('/id="image_format_cache"[^>]+ checked/', $pending), 'Pending recovery exposes Legacy OFF in Performance');
+unset($recovery);
 foreach (array('https://cdn.example.test/wp-content/uploads','https://example.test/other','https://example.test/wp-content/uploads?test=1',
     'https://user@example.test/wp-content/uploads','https://example.test:8080/wp-content/uploads') as $bad_base) {
     verify_navigation(!iu_kit_image_scope(home_url(),array('baseurl'=>$bad_base)),'Unsupported upload URL rejected');
@@ -276,6 +300,15 @@ foreach (iu_kit_visible_fields() as $field) {
         && strpos($markup, 'data-risk="' . esc_attr($field['risk']) . '"') !== false, 'Warning and confirmation '.$field['key']);
 }
 verify_navigation($critical === 9 && substr_count($html,'dashicons-warning') === 2, 'Only critical fields show warning icons');
+foreach ([[false,true],[true,false]] as [$agency,$manager]) {
+    foreach ([false,IU_IMAGE_CX] as $owner) {
+        $settings['hosting']['image_format_cache'] = $owner;
+        verify_navigation(strpos(performance_panel(true),'image_format_cache') === false &&
+            !in_array('image_format_cache',array_column(iu_kit_search_index(iu_kit_tabs()),'key'),true), 'Restricted image panel and search');
+    }
+}
+unset($settings['hosting']['image_format_cache']);
+$manager = true;
 $agency = false;
 $plugins = array();
 $tabs = iu_kit_tabs();

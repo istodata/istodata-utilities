@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 3.2.0
+Version: 3.2.1
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '3.2.0');
+define('IU_PLUGIN_VERSION', '3.2.1');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -2239,9 +2239,13 @@ function iu_admin_scripts($hook) {
     
     // Only the Kit screen needs the settings layout and interactions.
     if ($hook === 'settings_page_istodata-utilities') {
-        if (iu_kit_current_tab(iu_kit_tabs()) === 'host') {
+        $tabs = iu_kit_tabs();
+        $tab = iu_kit_current_tab($tabs);
+        if ($tab === 'perf' && isset($tabs['host'])) {
             $images = 'assets/js/settings-image-e2.js';
             wp_enqueue_script('iu-settings-image-e2', IU_PLUGIN_URL . $images, array('iu-settings'), IU_PLUGIN_VERSION . '-' . filemtime(IU_PLUGIN_PATH . $images), true);
+        }
+        if ($tab === 'host') {
             $storage = 'assets/js/settings-storage.js';
             wp_enqueue_script('iu-settings-storage', IU_PLUGIN_URL . $storage, array('iu-settings'), IU_PLUGIN_VERSION . '-' . filemtime(IU_PLUGIN_PATH . $storage), true);
         }

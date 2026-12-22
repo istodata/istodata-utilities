@@ -1,4 +1,4 @@
-// Run with jsdom 24 and PHP on PATH. Use the actual Hosting markup and both scripts.
+// Run with jsdom 24 and PHP on PATH. Use the actual Performance markup and both scripts.
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {readFileSync} = require('node:fs');
@@ -7,7 +7,7 @@ const cwd = require('node:path').resolve(__dirname, '..');
 const panel = execFileSync('php', ['-r',
     'ob_start(); require "tests/settings-navigation.php"; ob_end_clean(); echo $e2_panel;'
 ], {cwd, encoding:'utf8'});
-const dom = new JSDOM('<div class="iu-kit" data-tab="host"><form id="iu-settings">' + panel +
+const dom = new JSDOM('<div class="iu-kit" data-tab="perf"><form id="iu-settings">' + panel +
     '<div id="savebar"><button type="button" id="undo">Undo</button><button id="submit">Save</button></div></form></div>',
     {url:'https://example.test/wp-admin/',runScripts:'outside-only'});
 const w = dom.window;
@@ -15,8 +15,40 @@ const q = s => w.document.querySelector(s);
 const field = name => q('#iu-e2-'+name);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const submitted = () => JSON.stringify([...new w.FormData(q('form'))]);
+const images = q('#disable_image_sizes').closest('section');
+assert.equal(images.querySelector('h3').textContent, 'Εικόνες');
+assert.equal(q('#image_format_cache').closest('section'), images);
+assert.equal(q('#disable_image_sizes').closest('.field').nextElementSibling, q('#image_format_cache'));
+
+// Exercise the actual Hosting script without navigating the test browser.
+const page = readFileSync(cwd + '/includes/settings-page.php', 'utf8');
+const redirect = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .find(match => match[1].includes('#image_format_cache'))[1];
+const destination = '?tab=perf#image_format_cache';
+const script = redirect.replace("<?php echo wp_json_encode(iu_kit_url('perf','image_format_cache')); ?>", JSON.stringify(destination));
+for (const initial of ['#storage', '#image_format_cache']) {
+    const target = new w.EventTarget();
+    const visits = [];
+    const location = {hash: initial, replace: url => visits.push(url)};
+    new Function('window', 'location', script)(target, location);
+    if (initial === '#storage') {
+        target.dispatchEvent(new w.Event('hashchange'));
+        assert.deepEqual(visits, []);
+        location.hash = '#image_format_cache';
+        target.dispatchEvent(new w.Event('hashchange'));
+    }
+    assert.deepEqual(visits, [destination]);
+}
 const original = submitted();
-let calls = 0, pending, written = [];
+const missingLabel = 'Απαιτείται ενεργό CompressX ή Converter for Media.';
+function assertMissing() {
+    assert.equal(field('optimizer').textContent, missingLabel);
+    assert(field('optimizer').matches('.chip.orange'));
+    assert(field('state').hidden);
+    assert(!panel.includes('Απαιτείται ενέργεια'));
+    assert(!field('issues').textContent.includes(missingLabel));
+}
+let calls = 0, pending, written = [], missing = true;
 w.fetch = async (_, {body}) => {
     calls++;
     assert.equal(body.get('action'), 'iu_e2');
@@ -33,6 +65,7 @@ w.fetch = async (_, {body}) => {
             data.lengths[n] = data.rules[n].length;
         }
     }
+    if (missing) Object.assign(data, {missingOptimizer:true, optimizer:missingLabel, proof:'', errors:[missingLabel,'Other issue']});
     if (pending) await pending;
     return {json:async()=>({success:true,data})};
 };
@@ -40,9 +73,18 @@ w.navigator.clipboard = {writeText: async text => written.push(text)};
 for (const name of ['settings','settings-image-e2']) w.eval(readFileSync(cwd+'/assets/js/'+name+'.js','utf8'));
 async function run() {
     assert.equal(calls,0);
+    assertMissing();
+    field('check').click(); await tick();
+    assertMissing();
+    assert.match(field('issues').textContent,/Other issue/);
+    field('profile').dispatchEvent(new w.Event('change'));
+    assertMissing();
+    missing = false;
     assert.equal(field('profile').value,'flat');
     assert(field('approval').hidden);
     field('check').click(); await tick();
+    assert(!field('state').hidden && !field('optimizer').matches('.chip'));
+    assert.equal(field('optimizer').textContent, 'CompressX');
     assert.match(field('library').textContent,/2 από 5 \(40%\)/);
     assert(!q('#iu-e2-library img'));
     assert(field('generate').disabled);
@@ -83,6 +125,6 @@ async function run() {
     assert(field('approval').hidden && !field('selected').hidden);
     assert.equal(original,submitted());
     assert(q('#submit').disabled);
-    console.log('PASS E2 UI, roles, coverage, clipboard, reset, stale response, Hosting isolation');
+    console.log('PASS E2 UI, roles, coverage, clipboard, reset, stale response, Performance isolation');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
