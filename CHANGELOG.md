@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.1.2 - 2026-12-22
+
+- Docs: Set Browser TTL to Respect origin on the E2 Vary rule to preserve private responses to browsers. Leave global Browser Cache TTL, Edge TTL and the cache key unchanged. With 3.1.1 expressions, only this setting needs adjustment if the remaining configuration is correct. With 3.1.0 expressions, replace all four rules after BYPASS and purge.
+
 ## 3.1.1 - 2026-12-21
 
 - Fix: Check access restrictions against selected images and possible derivatives, including future files in public folders. Report relevant or uncertain restrictions by file and line.

@@ -1,16 +1,16 @@
-# Εικόνες και CDN · Ε2 · ISTODATA Kit 3.1.1
+# Εικόνες και CDN · Ε2 · ISTODATA Kit 3.1.2
 
 Δημιουργήστε συνολικά τέσσερις κανόνες, με την ακόλουθη σειρά.
 
 **Cache Rules**
 
-1. Vary
-2. Excluded
+1. Vary — Eligible for cache. Vary → Default behavior → Bypass caching. Accept → Use raw header values. Accept-Encoding → Normalize values. Browser TTL → Respect origin.
+2. Excluded — Bypass cache.
 
 **Cache Response Rules**
 
-1. Guard
-2. Private
+1. Guard — Add directive → no-store. Cloudflare only ON.
+2. Private — Remove directive → private. Cloudflare only ON.
 
 Ενεργοποιήστε τον κανόνα Private τελευταίο.
 
@@ -34,7 +34,7 @@
 
 Η επιλογή συγκεκριμένων URL είναι κλειστή μόνο χωρίς πρόσθετους φακέλους. Κάθε πρόσθετο επίπεδο έχει ανοιχτή εμβέλεια, ακόμη και στο Selected. Για τα ανοιχτά επίπεδα οι τέσσερις εκφράσεις αποκλείουν τμήματα διαδρομής που αρχίζουν με τελεία και ενδιάμεσες επεκτάσεις php, php0–php9, phtml, phar, cgi, pl, py και sh ανεξάρτητα από πεζά ή κεφαλαία. Η επιλογή μεμονωμένων URL απορρίπτει τέτοια ονόματα στην είσοδο. Η πολιτική δεν κάνει ιδιωτικά τα εξαιρούμενα αρχεία. Απαιτείται ανεξάρτητος έλεγχος πρόσβασης στον origin και έλεγχος τυχόν άλλων κανόνων.
 
-Η αλλαγή του Kit δεν αντικαθιστά κανόνες προηγούμενης έκδοσης στο Cloudflare. Σε υφιστάμενες εγκαταστάσεις Ε2 με expressions της 3.1.0 εφαρμόστε BYPASS και purge στην παλιά και νέα εμβέλεια. Απαιτείται αντικατάσταση και των τεσσάρων κανόνων Cloudflare (Vary, Excluded, Guard, Private). Ενεργοποιήστε τον Private τελευταίο.
+Η ενημέρωση του Kit δεν τροποποιεί το Cloudflare. Οι εκφράσεις της 3.1.1 παραμένουν ίδιες. Αν οι υπόλοιπες ρυθμίσεις είναι σωστές, αρκεί η αλλαγή Browser TTL → Respect origin μόνο στον Vary, χωρίς αντικατάσταση εκφράσεων. Χωρίς αυτή τη ρύθμιση στον Vary, το Cloudflare μπορεί να αφαιρέσει το private από την απόκριση προς τον browser ακόμη και με Cloudflare only ON. Σε υφιστάμενες εγκαταστάσεις Ε2 με expressions της 3.1.0 εφαρμόστε BYPASS και purge στην παλιά και νέα εμβέλεια. Απαιτείται αντικατάσταση και των τεσσάρων κανόνων Cloudflare (Vary, Excluded, Guard, Private). Ενεργοποιήστε τον Private τελευταίο.
 
 Ο έλεγχος διαβάζει τις οδηγίες ανά πρόγονο και συγκρίνει αρχεία και μελλοντικούς στόχους και για τις δύο επεκτάσεις παραγώγων. Αναγνωρίζει περιορισμένες μορφές Files, FilesMatch και RewriteRule χωρίς εκτέλεση των regex του server. Τα άγνωστα ή σχετικά εμπόδια αναφέρονται με σχετική διαδρομή και αριθμό γραμμής. Τοπικές εξαιρέσεις λόγω IfModule ή RewriteCond δεν αποτελούν απόδειξη δημόσιας πρόσβασης. Η επαλήθευση native blocks δεν απαιτεί callback εγγραφής. Δεν προσομοιώνει vhost, άλλες υπηρεσίες εξουσιοδότησης ή μελλοντικές αλλαγές προστασιών.
 
@@ -49,10 +49,10 @@
 Χρησιμοποιήστε το ίδιο αναγνωριστικό συνόλου και για τις τέσσερις εκφράσεις. Κάθε έκφραση έχει όριο 4.096 χαρακτήρων. Η υπέρβαση εμποδίζει όλο το σύνολο. Ελέγξτε τους ήδη ενεργούς κανόνες, την προτεραιότητα BYPASS, τυχόν TTL overrides, rewrites και custom keys.
 
 1. Πριν από αλλαγές αποθηκεύστε τη σειρά και τις προηγούμενες τιμές. Εφαρμόστε προσωρινό BYPASS σε παλιά και νέα εμβέλεια και στοχευμένο purge με δυνατότητα αντιστοίχισης PURGE. Επιβεβαιώστε ότι δεν μένει HIT.
-2. Στο Caching → Cache Rules επιλέξτε Custom filter expression → Edit expression. Θέση 1 Vary, Eligible for cache, Vary default Bypass caching, accept Use raw header values, accept-encoding Normalize values. Θέση 2 Excluded, Bypass cache. Δεν ορίζονται νέα Edge TTL, Browser TTL ή cache key.
+2. Στο Caching → Cache Rules επιλέξτε Custom filter expression → Edit expression. Θέση 1 Vary — Eligible for cache. Vary → Default behavior → Bypass caching. Accept → Use raw header values. Accept-Encoding → Normalize values. Browser TTL → Respect origin. Θέση 2 Excluded — Bypass cache. Αφήστε αμετάβλητα το global Browser Cache TTL, το Edge TTL και το cache key.
 3. Στα Cache Response Rules επιλέξτε Modify cache-control directives και Cloudflare only ON. Θέση 1 Guard προσθέτει no-store. Θέση 2 Private αφαιρεί private. Ενεργοποιήστε τελευταίο το Private. Το Guard λειτουργεί σε απόκριση του origin και δεν ανακαλεί αποθηκευμένο HIT.
-4. Ελέγξτε native headers και πραγματικά bytes. Μετά την άρση του προσωρινού BYPASS επαληθεύστε δύο GET ανά Accept στο ίδιο URL και PoP, και αντίστροφη σειρά σε δεύτερο αρχείο. Απαιτούνται MISS → HIT, σωστό MIME και SHA-256, private και Vary: Accept και για Converter το LiteSpeed no-cache. Το κοινό φίλτρο MIME δεν ανιχνεύει λάθος format ανά adapter ή απώλεια μόνο του LiteSpeed header. Ελέγξτε επίσης την εξαίρεση session cookies σε ήδη ζεστή cache.
-5. Σε νέα ή αλλαγμένα sidecars κάντε purge του αρχικού URL και κάθε μεγέθους. Σε αλλαγή optimizer, ενημέρωση, αλλαγή πρόσβασης ή rollback, προηγούνται BYPASS και απόσυρση Private. Κάντε purge με Vary ακόμη διαθέσιμο και επαληθεύστε κάθε παραλλαγή πριν αποσύρετε τους άλλους κανόνες. Αν δεν είναι εφικτή η επιβεβαίωση, κρατήστε BYPASS. Η εκκαθάριση CDN δεν ανακαλεί ιδιωτικές browser caches.
+4. Ελέγξτε native headers και πραγματικά bytes. Μετά την άρση του προσωρινού BYPASS επαληθεύστε δύο GET ανά Accept στο ίδιο URL και PoP, και αντίστροφη σειρά σε δεύτερο αρχείο. Απαιτούνται MISS → HIT, σωστό MIME και SHA-256, private και Vary: Accept και για Converter το LiteSpeed no-cache. Ελέγξτε τα headers που φτάνουν στον browser τόσο σε MISS όσο και σε HIT. Αν λείπει το private, επαναφέρετε το BYPASS και ελέγξτε το Browser TTL στον Vary πριν επαναλάβετε το purge και την επαλήθευση. Το κοινό φίλτρο MIME δεν ανιχνεύει λάθος format ανά adapter ή απώλεια μόνο του LiteSpeed header. Ελέγξτε επίσης την εξαίρεση session cookies σε ήδη ζεστή cache.
+5. Σε νέα ή αλλαγμένα sidecars κάντε purge του αρχικού URL και κάθε μεγέθους. Σε αλλαγή optimizer, ενημέρωση, αλλαγή πρόσβασης ή rollback, προηγούνται BYPASS και απόσυρση Private. Κάντε purge με τον Vary και το Respect origin ακόμη ενεργά και επαληθεύστε κάθε παραλλαγή πριν αποσύρετε τους άλλους κανόνες. Αν δεν είναι εφικτή η επιβεβαίωση, κρατήστε BYPASS. Η εκκαθάριση CDN δεν ανακαλεί ιδιωτικές browser caches.
 6. Απενεργοποίηση και απεγκατάσταση του Kit δεν αλλάζουν το Cloudflare. Προηγείται πάντα εξωτερική επαναφορά. Μην επαναχρησιμοποιείτε δημόσιο URL για ιδιωτικό περιεχόμενο.
 
 ## Legacy και regression

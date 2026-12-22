@@ -49,6 +49,23 @@ async function run() {
     field('public').click();field('generate').click();await tick();
     assert.match(field('library').textContent,/2 από 5/);
     assert.equal(q('#iu-e2-output pre').textContent,'test-Vary');
+    const instructions = Array.from(field('output').querySelectorAll('pre'), p => p.previousElementSibling.textContent);
+    const guide = new JSDOM(panel).window.document.body.textContent;
+    const docs = readFileSync(cwd+'/docs/image-e2.md','utf8');
+    for (const text of [instructions[0], guide, docs]) {
+        for (const step of ['Eligible for cache', 'Default behavior → Bypass caching', 'Accept → Use raw header values',
+            'Accept-Encoding → Normalize values', 'Browser TTL → Respect origin',
+            'global Browser Cache TTL, το Edge TTL και το cache key']) assert(text.includes(step), step);
+    }
+    assert.match(instructions[1], /Bypass cache/);
+    assert.match(instructions[2], /Add directive → no-store.*Cloudflare only ON/);
+    assert.match(instructions[3], /Remove directive → private.*Cloudflare only ON.*Private τελευταίο/);
+    for (const text of [guide, docs]) {
+        assert.match(text, /3\.1\.1.*αρκεί.*Respect origin/);
+        assert.match(text, /3\.1\.0.*τεσσάρ|3\.1\.0.*τέσσερις/);
+        assert.match(text, /Αν λείπει το private.*BYPASS/);
+        assert(!text.includes('Edge TTL, Browser TTL'));
+    }
     for (const b of field('output').querySelectorAll('button')) b.click();
     assert.deepEqual(written,['test-Vary','test-Excluded','test-Guard','test-Private']);
     w.navigator.clipboard = null;

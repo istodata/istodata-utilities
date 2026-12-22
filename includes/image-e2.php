@@ -141,20 +141,20 @@ function iu_e2_panel() {
             <p>Στη σωστή ζώνη επιλέξτε Caching → Cache Rules → Create rule → Custom filter expression → Edit expression. Δημιουργήστε συνολικά τέσσερις κανόνες, με την ακόλουθη σειρά.</p>
             <p><strong>Cache Rules</strong></p>
             <ol>
-                <li>Vary</li>
-                <li>Excluded</li>
+                <li>Vary — Eligible for cache. Vary → Default behavior → Bypass caching. Accept → Use raw header values. Accept-Encoding → Normalize values. Browser TTL → Respect origin.</li>
+                <li>Excluded — Bypass cache.</li>
             </ol>
             <p><strong>Cache Response Rules</strong></p>
             <ol>
-                <li>Guard</li>
-                <li>Private</li>
+                <li>Guard — Add directive → no-store. Cloudflare only ON.</li>
+                <li>Private — Remove directive → private. Cloudflare only ON.</li>
             </ol>
             <p>Ενεργοποιήστε τον κανόνα Private τελευταίο.</p>
-            <p>Αφήστε Edge TTL, Browser TTL και cache key αμετάβλητα. Δώστε προτεραιότητα στα BYPASS προστασίας.</p>
+            <p>Αφήστε αμετάβλητα το global Browser Cache TTL, το Edge TTL και το cache key. Με τις εκφράσεις της 3.1.1, αν οι υπόλοιπες ρυθμίσεις είναι σωστές, αρκεί να ορίσετε Browser TTL → Respect origin στον Vary. Με τις εκφράσεις της 3.1.0 αντικαταστήστε και τους τέσσερις κανόνες μετά από BYPASS και purge. Δώστε προτεραιότητα στα BYPASS προστασίας.</p>
             <h4>Επαλήθευση</h4>
-            <p>Πριν άρετε το προσωρινό BYPASS, επιβεβαιώστε με GET τα σωστά bytes, Content-Type, Cache-Control: private και Vary: Accept. Μετά, ελέγξτε MISS → HIT χωριστά με και χωρίς αποδοχή AVIF ή WebP και με αντίστροφη σειρά. Ελέγξτε ότι παραμένουν private και Vary. Μετά από αλλαγή εικόνας ή παραγώγου κάντε purge στα αρχικά URL όλων των μεγεθών και επαναλάβετε.</p>
+            <p>Πριν άρετε το προσωρινό BYPASS, επιβεβαιώστε με GET τα σωστά bytes, Content-Type, Cache-Control: private και Vary: Accept. Μετά, ελέγξτε MISS → HIT χωριστά με και χωρίς αποδοχή AVIF ή WebP και με αντίστροφη σειρά. Στις αποκρίσεις MISS και HIT προς τον browser επιβεβαιώστε Cache-Control: private και Vary: Accept. Αν λείπει το private, επαναφέρετε το BYPASS και ελέγξτε το Browser TTL στον Vary. Χωρίς αυτή τη ρύθμιση στον Vary, το Cloudflare μπορεί να αφαιρέσει το private από την απόκριση προς τον browser ακόμη και με Cloudflare only ON. Μετά από αλλαγή εικόνας ή παραγώγου κάντε purge στα αρχικά URL όλων των μεγεθών και επαναλάβετε.</p>
             <h4>Αλλαγές και επαναφορά</h4>
-            <p>Πριν αλλάξετε πρόσβαση, φακέλους ή optimizer, εφαρμόστε BYPASS στην παλιά και νέα εμβέλεια, απενεργοποιήστε το Private και κάντε purge με το Vary ακόμη διαθέσιμο. Ελέγξτε ότι καμία παραλλαγή δεν δίνει HIT. Αποσύρετε τους άλλους κανόνες και ελέγξτε τα native headers πριν επαναφέρετε την προηγούμενη πολιτική. Η απενεργοποίηση ή διαγραφή του Kit δεν καταργεί τους κανόνες στο Cloudflare.</p>
+            <p>Πριν αλλάξετε πρόσβαση, φακέλους ή optimizer, εφαρμόστε BYPASS στην παλιά και νέα εμβέλεια, απενεργοποιήστε το Private και κάντε purge με τον Vary και το Respect origin ακόμη ενεργά. Ελέγξτε ότι καμία παραλλαγή δεν δίνει HIT. Αποσύρετε τους άλλους κανόνες και ελέγξτε τα native headers πριν επαναφέρετε την προηγούμενη πολιτική. Η απενεργοποίηση ή διαγραφή του Kit δεν καταργεί τους κανόνες στο Cloudflare.</p>
         </details>
         <noscript>Ο έλεγχος απαιτεί JavaScript.</noscript>
     </div>

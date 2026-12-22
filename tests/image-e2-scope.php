@@ -67,5 +67,15 @@ foreach ([4095,4096,4097] as $length) {
 $urls = [];
 for ($i=0;$i<200;$i++) $urls[] = $base."pictures/asset-$i.jpg";
 check(count(iu_e2_length_errors(iu_e2_rules(fixture('selected','',implode("\n",$urls))))) === 4, 'overflow');
+// Digest of the eight ordered rule sets from the public 3.1.1 ZIP.
+$sets = [];
+foreach (['flat','ym','mixed','selected'] as $profile) {
+    $base311 = 'https://dev.istodata.com/wp-content/uploads/';
+    foreach (['','extra/'] as $dirs) {
+        $urls = $profile === 'selected' ? $base311.'pick/one.jpg' : '';
+        $sets[] = iu_e2_rules(iu_e2_scope(compact('profile','dirs','urls'), $base311));
+    }
+}
+check(hash('sha256', serialize($sets)) === 'a34ef8ba4d6b083f93cc7f544401b929812637b6f6991363638546469b0439bb', '3.1.1 expressions changed');
 echo "E2 scope and verified expressions OK\n";
 

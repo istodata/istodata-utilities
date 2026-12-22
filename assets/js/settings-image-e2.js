@@ -54,10 +54,10 @@
     }
 
     const steps = {
-        Vary: 'Eligible for cache → Vary → Bypass caching. Προσθέστε accept → Use raw header values και accept-encoding → Normalize values.',
+        Vary: 'Eligible for cache. Vary → Default behavior → Bypass caching. Accept → Use raw header values. Accept-Encoding → Normalize values. Browser TTL → Respect origin. Αφήστε αμετάβλητα το global Browser Cache TTL, το Edge TTL και το cache key.',
         Excluded: 'Cache eligibility → Bypass cache.',
         Guard: 'Modify cache-control directives → Add directive → no-store. Cloudflare only ON.',
-        Private: 'Modify cache-control directives → Remove directive → private. Cloudflare only ON.'
+        Private: 'Modify cache-control directives → Remove directive → private. Cloudflare only ON. Ενεργοποιήστε τον κανόνα Private τελευταίο.'
     };
     function showRules(data) {
         append(output, 'strong', 'Σύνολο ' + data.id + ' · Cloudflare μη επαληθευμένο');
