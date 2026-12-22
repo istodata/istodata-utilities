@@ -83,14 +83,14 @@ $plugins = array_merge($basic, array('elementor-pro/elementor-pro.php','acf','wo
     'litespeed-cache/litespeed-cache.php','ewww-image-optimizer/ewww-image-optimizer.php','seo-by-rankmath/rank-math.php'));
 $settings['additional']['elementor_image_gallery'] = true;
 $index = iu_kit_search_index($tabs);
-verify_navigation(count($index)===85,'82 fields, widget table, storage and email');
+verify_navigation(count($index)===86,'83 fields, widget table, storage and email');
 verify_navigation(!array_intersect(array_column($index,'key'),array('typed_js','typed_js_wp_rocket_exclude')), 'No legacy search results on new sites');
 verify_navigation(in_array('elementor_typed_widget',array_column($index,'key'),true),'Elementor widget still searchable');
 verify_navigation(array_column($index,'label','key')['widgetTable']==='Widgets πίνακα ελέγχου','Unified widget heading');
 verify_navigation(array_column($index,'section','key')['widgetTable']==='Πίνακας ελέγχου','Distinct widget search breadcrumb');
 $settings['additional']['typed_js'] = true;
 $legacy = iu_kit_search_index($tabs);
-verify_navigation(count($legacy)===87 && in_array('typed_js_wp_rocket_exclude',array_column($legacy,'key'),true),'Legacy controls searchable on existing sites');
+verify_navigation(count($legacy)===88 && in_array('typed_js_wp_rocket_exclude',array_column($legacy,'key'),true),'Legacy controls searchable on existing sites');
 ob_start();
 iu_kit_render_field(array_column(iu_kit_fields(),null,'key')['typed_js'],$settings);
 $legacy_html = ob_get_clean();
@@ -275,7 +275,7 @@ foreach (iu_kit_visible_fields() as $field) {
         && strpos($markup, 'screen-reader-text iu-risk-warning') !== false
         && strpos($markup, 'data-risk="' . esc_attr($field['risk']) . '"') !== false, 'Warning and confirmation '.$field['key']);
 }
-verify_navigation($critical === 8 && substr_count($html,'dashicons-warning') === 2, 'Only critical fields show warning icons');
+verify_navigation($critical === 9 && substr_count($html,'dashicons-warning') === 2, 'Only critical fields show warning icons');
 $agency = false;
 $plugins = array();
 $tabs = iu_kit_tabs();

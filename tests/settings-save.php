@@ -75,7 +75,7 @@ function submit_kit($tab, $input, $expected = true, $extra = array()) {
     if ($expected !== true) check_save($db === $before, 'Rejected form mutated option');
 }
 
-check_save(count(array_unique(array_column(iu_kit_fields(), 'key'))) === 82, 'Non-legacy field list');
+check_save(count(array_unique(array_column(iu_kit_fields(), 'key'))) === 83, 'Non-legacy field list');
 $base = $db;
 $edit = array('optimizations' => array('remove_attributes' => '0', 'disable_search' => '1', 'disable_metform_nonce_refresh' => '0'),
     'hosting' => array('site_suspended' => '0'), 'extra' => array('new' => '1'));
@@ -176,14 +176,14 @@ check_save(!iu_kit_remember_typed_js($db) && !isset($typed_access), 'Neither Ele
 submit_kit('perf', array('additional'=>array('typed_js'=>'1','typed_js_wp_rocket_exclude'=>'0'),'iu_legacy_typed_js'=>'1'));
 check_save(empty($db['additional']['typed_js']) && $db['additional']['typed_js_wp_rocket_exclude'] && !isset($typed_access), 'Hidden legacy controls cannot be enabled by POST');
 $db['additional']['typed_js'] = true;
-check_save(count(iu_kit_fields()) === 84, 'Existing active site qualifies before migration');
+check_save(count(iu_kit_fields()) === 85, 'Existing active site qualifies before migration');
 $write_ok = false;
 submit_kit('perf',array('additional'=>array('typed_js'=>'0')),'iu_write_failed');
 check_save(!isset($typed_access) && $db['additional']['typed_js'], 'Failed migration preserves active state');
 $write_ok = true;
 check_save(iu_kit_remember_typed_js($db) && iu_kit_remember_typed_js($db) && $typed_access === 1,'Idempotent upgrade');
 submit_kit('perf', array('additional'=>array('typed_js'=>'0','typed_js_wp_rocket_exclude'=>'0')));
-check_save(!$db['additional']['typed_js'] && $db['additional']['typed_js_wp_rocket_exclude'] && count(iu_kit_fields()) === 84,'Deactivation keeps access and child preference');
+check_save(!$db['additional']['typed_js'] && $db['additional']['typed_js_wp_rocket_exclude'] && count(iu_kit_fields()) === 85,'Deactivation keeps access and child preference');
 submit_kit('perf',array('additional'=>array('typed_js'=>'1')));
 check_save($db['additional']['typed_js'] && $db['additional']['elementor_typed_widget'],'Reactivation independent of widget');
 unset($typed_access);
@@ -222,4 +222,8 @@ submit_kit('admin', array('optimizations'=>array('limit_post_revisions'=>'1')));
 check_save(iu_kit_field_value($revision, $db), 'Confirmed limit active');
 submit_kit('admin', array('optimizations'=>array('limit_post_revisions'=>'0')));
 check_save(!$db['optimizations']['limit_post_revisions'] && !isset($db['optimizations']['revision_limit_confirmed']), 'Limit disabled');
+foreach (array('1', '0') as $value) {
+    submit_kit('perf', array('optimizations'=>array('native_image_resizing'=>$value)));
+    check_save($db['optimizations']['native_image_resizing'] === (bool) $value, 'Native resizing opt-in');
+}
 echo "Settings save: $count checks passed.\n";

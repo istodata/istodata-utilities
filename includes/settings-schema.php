@@ -241,6 +241,14 @@ function iu_kit_fields() {
             'requires' => 'MetForm + LiteSpeed Cache',
         ),
         array(
+            'key' => 'native_image_resizing', 'group' => 'optimizations', 'type' => 'bool',
+            'tab' => 'perf', 'section' => 'Εικόνες',
+            'label' => 'Αυτόματη αλλαγή μεγέθους νέων εικόνων',
+            'hint' => 'Η επεξεργασία γίνεται στον server και περιορίζει τη μεγαλύτερη διάσταση των νέων εικόνων JPEG και PNG στα 2.560 px, διατηρώντας τις αναλογίες τους. Η αρχική εικόνα υψηλής ανάλυσης δεν διατηρείται μετά την επιτυχή επεξεργασία. Οι υπάρχουσες εικόνες δεν επηρεάζονται.',
+            'keywords' => 'native resize jpeg png uploads', 'old' => '',
+            'risk' => 'Απενεργοποιήστε την αυτόματη αλλαγή μεγέθους σε άλλα πρόσθετα πριν ενεργοποιήσετε αυτή την επιλογή.',
+        ),
+        array(
             'key' => 'disable_image_sizes', 'group' => 'optimizations', 'type' => 'bool',
             'tab' => 'perf', 'section' => 'Εικόνες',
             'label' => 'Διακοπή παραγωγής βασικών μεγεθών εικόνας',

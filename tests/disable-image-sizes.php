@@ -44,7 +44,7 @@ function check($condition, $message) {
 $source = file_get_contents($argv[1] ?? dirname(__DIR__) . '/istodata-utilities.php');
 $matched = preg_match("/^add_action\('init', 'iu_apply_optimizations'\);\Rfunction iu_apply_optimizations\(\) \{.*?^\}/ms", $source, $match);
 check($matched === 1, 'Could not load the optimization init callback.');
-eval($match[0]);
+eval(str_replace('__DIR__', var_export(dirname(__DIR__), true), $match[0]));
 
 function request($admin, $expected_updates, $enabled, $scenario) {
     $GLOBALS['is_admin'] = $admin;

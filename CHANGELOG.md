@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 3.2.0 - 2026-12-22
+
+### New
+- Optional server-side resizing of new Media Library JPEG and static PNG uploads to 2,560 px. When enabled, WordPress processes media on the server so optimizers receive the final image sizes. Successful resizing replaces the high-resolution upload in place. Disabled by default.
+
 ## 3.1.2 - 2026-12-22
 
 - Docs: Set Browser TTL to Respect origin on the E2 Vary rule to preserve private responses to browsers. Leave global Browser Cache TTL, Edge TTL and the cache key unchanged. With 3.1.1 expressions, only this setting needs adjustment if the remaining configuration is correct. With 3.1.0 expressions, replace all four rules after BYPASS and purge.

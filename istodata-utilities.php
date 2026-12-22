@@ -2,7 +2,7 @@
 /*
 Plugin Name: ISTODATA Kit
 Description: Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.
-Version: 3.1.2
+Version: 3.2.0
 Author: <a href="https://www.istodata.com/" target="_blank">ISTODATA</a>
 Text Domain: istodata-utilities
 */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IU_PLUGIN_VERSION', '3.1.2');
+define('IU_PLUGIN_VERSION', '3.2.0');
 define('IU_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('IU_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -317,6 +317,7 @@ function iu_activate() {
             'disable_pingbacks' => false,
             'remove_rsd_link' => false,
             'remove_wlw_link' => false,
+            'native_image_resizing' => false,
             'disable_image_sizes' => false,
             'remove_attributes' => false,
             'remove_format' => false,
@@ -759,6 +760,16 @@ function iu_apply_optimizations() {
         }, 1);
     }
     
+    // Set on the uploader page too, before Core chooses the browser pipeline.
+    if (!empty($optimizations['native_image_resizing'])) {
+        add_filter('wp_client_side_media_processing_enabled', '__return_false', PHP_INT_MAX);
+    }
+    if (!empty($optimizations['native_image_resizing']) && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+        && !empty($_FILES) && !wp_doing_cron() && !(defined('WP_CLI') && WP_CLI)) {
+        require_once __DIR__ . '/includes/native-image-resizing.php';
+        IU_Native_Image_Resizing::register();
+    }
+
     if (!empty($optimizations['disable_image_sizes'])) {
         // Reapply after Media settings changes, skipping zeros already saved by WordPress.
         foreach (array('thumbnail_size_h', 'thumbnail_size_w', 'medium_size_h', 'medium_size_w', 'large_size_h', 'large_size_w') as $option) {
@@ -2916,7 +2927,7 @@ function iu_get_remote_version($manual_refresh = false) {
                 'author' => 'ISTODATA',
                 'homepage' => IU_GITHUB_REPO_URL,
                 'requires' => '5.0',
-                'tested' => '6.8.1',
+                'tested' => '7.2',
                 'requires_php' => '7.4',
                 'last_updated' => $github_data->published_at ?? '',
                 'description' => 'Εργαλεία διαχείρισης, βελτιστοποιήσεις και πρόσθετες λειτουργίες από την ISTODATA.',
