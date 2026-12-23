@@ -1,31 +1,56 @@
-// Read-only integration fixture: uses installed WPML view/template code, never loads WordPress.
-const { execFileSync } = require('node:child_process');
+// Local replay only. Acquire the licensed snapshot separately under the QA policy.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const host = process.env.IU_WPML_SSH_HOST;
-const key = process.env.IU_WPML_SSH_KEY;
-const wpRoot = process.env.IU_WPML_WP_ROOT;
-if (!host || !key || !wpRoot || !/^\/[\w/.-]+$/.test(wpRoot)) {
-    throw new Error('Set IU_WPML_SSH_HOST, IU_WPML_SSH_KEY and IU_WPML_WP_ROOT for a read-only WPML test installation.');
+
+const wpml = 'wp-content/plugins/sitepress-multilingual-cms/res/';
+const files = [
+    ...['jquery/jquery.min.js', 'underscore.min.js', 'backbone.min.js'].map(name => 'wp-includes/js/' + name),
+    wpml + 'js/templates-compiled.js',
+    wpml + 'js/taxonomy-translation/views/term-popup-view.js',
+    wpml + 'css/taxonomy-translation.css'
+];
+
+function loadSnapshot(dir) {
+    const message = 'Provide a complete local IU_WPML_FIXTURE_DIR snapshot. For managed dev access see ISTODATA Infrastructure.';
+    if (!dir || !path.isAbsolute(dir) || /^[\\/]{2}/.test(dir) ||
+        (process.platform === 'win32' && !/^[a-z]:[\\/]/i.test(dir))) {
+        throw new Error(message);
+    }
+    try {
+        const root = fs.realpathSync(dir);
+        const repo = fs.realpathSync(path.join(__dirname, '..'));
+        const inside = (parent, child) => {
+            const rel = path.relative(parent, child);
+            return !path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep);
+        };
+        if (inside(repo, root)) throw new Error(message);
+        return files.map(name => {
+            const file = fs.realpathSync(path.join(root, name));
+            if (!inside(root, file) || !fs.statSync(file).isFile()) throw new Error(message);
+            const content = fs.readFileSync(file, 'utf8');
+            if (!content.trim()) throw new Error(message);
+            return content;
+        });
+    } catch {
+        throw new Error(message);
+    }
 }
-const root = wpRoot.replace(/\/$/, '') + '/';
-const wpml = root + 'wp-content/plugins/sitepress-multilingual-cms/';
-function readRemote(file) {
-    return execFileSync('ssh', ['-o', 'BatchMode=yes', '-i', key,
-        host, 'cat ' + file], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
-}
-(async () => {
-    const scripts = ['jquery/jquery.min.js', 'underscore.min.js', 'backbone.min.js'].map(file => readRemote(root + 'wp-includes/js/' + file));
-    scripts.push(readRemote(wpml + 'res/js/templates-compiled.js'));
-    const modal = readRemote(wpml + 'res/js/taxonomy-translation/views/term-popup-view.js');
-    const css = readRemote(wpml + 'res/css/taxonomy-translation.css');
+
+module.exports = { files, loadSnapshot };
+if (require.main === module && process.argv[2] === '--list') {
+    console.log(files.join('\n'));
+} else if (require.main === module) (async () => {
+    const scripts = loadSnapshot(process.env.IU_WPML_FIXTURE_DIR);
+    const css = scripts.pop();
+    const modal = scripts.pop();
+    const { chromium } = require('playwright');
     const browser = await chromium.launch({ channel: 'chrome', headless: true });
     try {
         const page = await browser.newPage({ viewport: { width: 1100, height: 1100 } });
         const errors = [];
+        await page.route('**/*', route => route.abort());
         page.on('pageerror', error => errors.push(error.message));
         await page.setContent('<div id="321-popup-en"></div>');
         await page.addStyleTag({ content: 'body{font-family:Arial;margin:20px}.wpml-form-row{display:grid;grid-template-columns:140px 300px 40px 300px;gap:10px;margin:15px 0}textarea{min-height:80px}input,textarea{padding:8px;box-sizing:border-box}button{min-height:34px}' + css });

@@ -1,6 +1,10 @@
 """The audited WPML exception must not hide rendering or asset regressions."""
 
 import json
+from pathlib import Path
+import runpy
+import tempfile
+from staging_asset_parity import capture, verify
 import unittest
 from email.utils import formatdate
 
@@ -68,6 +72,52 @@ class InlineParity(unittest.TestCase):
         for expiry in (expiry_after(0), expiry_after(864000), 'invalid', None):
             with self.subTest(expiry=expiry), self.assertRaises((AssertionError, ValueError)):
                 capture_inline(page(expiry), captured_at=CAPTURED_AT)
+
+
+class SnapshotParity(unittest.TestCase):
+    def test_css(self):
+        origin = 'https://example.test'
+        base = origin + '/wp-content/uploads/elementor/'
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'post.css'
+            file.write_bytes(b'a{}')
+
+            def record(query):
+                urls = [base + 'post.css?' + query]
+                return dict(assets=urls, generated_css=capture(urls, directory, origin))
+
+            old = record('ver=1')
+            self.assertEqual(len(verify(old, record('ver=2'))), 1)
+            with self.assertRaises(AssertionError):
+                verify(old, record('ver=2&extra='))
+            file.write_bytes(b'b{}')
+            with self.assertRaises(AssertionError):
+                verify(old, record('ver=1'))
+            for bad in ['../post.css', '%2e%2e/post.css', '%5cpost.css', '/post.css']:
+                with self.assertRaises(ValueError):
+                    capture([base + bad], directory, origin)
+            for bad in ['', 'http://example.test', origin + '/path']:
+                with self.assertRaises(ValueError):
+                    capture([], directory, bad)
+            with self.assertRaises(ValueError):
+                capture([], '.', origin)
+            self.assertEqual(capture([base + 'post.css'], directory, 'https://other.test'), [])
+            with self.assertRaises(FileNotFoundError):
+                capture([base + 'absent.css'], directory, origin)
+
+    def test_saved_html(self):
+        def parser(name):
+            return runpy.run_path(str(Path(__file__).with_name('fragment-cache-' + name + '-check.py')))
+        target = parser('staging')['TargetParser']
+        with self.assertRaises(ValueError):
+            target('')
+        element = target('sample')
+        element.feed('<div data-id="sample"><br><span>text</span></div>')
+        self.assertEqual(element.start, (1, 0))
+        self.assertIsNotNone(element.end)
+        assets = parser('assets')['AssetTags']()
+        assets.feed('<script src="a"></script><link rel="stylesheet" href="b"><script src="a"></script>')
+        self.assertEqual(assets.external, [('script', 'a'), ('style', 'b'), ('script', 'a')])
 
 
 if __name__ == '__main__':
