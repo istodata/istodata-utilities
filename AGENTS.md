@@ -6,8 +6,7 @@ Instructions for Codex agents working on the ISTODATA Kit plugin.
 
 - This is a WordPress plugin.
 - The plugin directory is `istodata-utilities`.
-- The local workspace is usually `H:\Το Drive μου\Development\ISTODATA PLUGINS\istodata-utilities`.
-- The local zip output directory is `H:\Το Drive μου\Development\ISTODATA PLUGINS`.
+- Use the primary plugin checkout's parent directory for local ZIP output.
 - The GitHub releases page is `https://github.com/istodata/istodata-utilities/releases`.
 
 ## Default Workflow
@@ -69,18 +68,25 @@ claims that a particular implementation or Elementor version has passed QA.
 
 ## Exclusive Development and Test Environment
 
-- As of 2026-12-12, use only `https://dev.istodata.com/` on the MyIP
-  reseller server for plugin development and testing. This replaces the
-  former Cloudways installation. Verify the target and its current state
-  before changes. Use scoped fixtures and clean up only test-owned data
-  and files. Protect credentials and licensed code.
-- On `dev.istodata.com`, open the Elementor editor whenever needed for
-  the task without asking for prior approval.
-- The earlier standing approval for testing on metrica staging
-  (`manqbfzxjy`, server `218158`) is superseded for testing. Do not use
-  metrica or any other site for tests unless the user gives a new instruction.
-- This test-environment authorization does not cover production, commits,
-  pushes, version bumps, tags or releases; their separate rules still apply.
+- Before any dev access, read `info/kit-dev.md` under the directory returned by
+  `git rev-parse --path-format=absolute --git-common-dir`. Keep its contents
+  out of Git and packages. If missing or inconsistent, stop remote work
+  and refer to ISTODATA Infrastructure. Never execute Markdown as config.
+  Local tests and CI need no private instructions. See [QA](tests/README.md).
+- Use only the designated development site within the approved task. Access
+  grants no standing permission to change it. This supersedes older staging
+  plans. Skip helpers with other targets, keys or implicit PHP runtimes.
+  The Elementor editor needs no extra approval on this dev site.
+- Use the managed SSH alias, SFTP for transfers and remote WP-CLI with explicit site
+  PHP. Verify the target, runtime and HTTP budget first. Use a real browser
+  and WordPress Admin for UI, installation, updater and end-user workflow QA.
+- Before changes, verify Basic Auth, record files and settings, confirm a
+  recoverable backup and define rollback. Check installed paths and SHA-256
+  against the package. Restore temporary changes and prior settings, remove
+  only task-owned fixtures and files, recheck protection and health, and
+  document results and gaps. Protect secrets and licensed code.
+- Production, commits, pushes, version bumps, tags and releases still require
+  separate authorization.
 
 ## Changelog
 
@@ -116,7 +122,7 @@ When creating a manual test zip for upload through WordPress Admin -> Plugins ->
 - Do not put files directly at the zip root.
 - Do not create nested plugin folders such as `istodata-utilities/istodata-utilities/istodata-utilities.php`.
 - Zip entry paths must use forward slashes. Do not ship archives whose entries contain Windows backslashes.
-- Save the zip in `H:\Το Drive μου\Development\ISTODATA PLUGINS`.
+- Save the zip in the local ZIP output directory.
 - Exclude development and temporary files:
   - `tests/` and test fixtures
   - `docs/` and historical development archives
@@ -135,7 +141,7 @@ After creating the zip, always inspect the archive contents before giving it to 
 
 Required zip verification checklist:
 
-- The upload file is exactly `H:\Το Drive μου\Development\ISTODATA PLUGINS\istodata-utilities.zip`.
+- Verify the exact absolute output path against the local Kit instructions.
 - `istodata-utilities/istodata-utilities.php` exists inside the zip.
 - `istodata-utilities.php` does not exist at the zip root.
 - `istodata-utilities/istodata-utilities/istodata-utilities.php` does not exist.

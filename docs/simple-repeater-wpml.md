@@ -51,13 +51,18 @@ They cover extraction, reconstruction, preserved types/escaping, empty values,
 partial/stale jobs, term IDs versus taxonomy IDs, preferences and unrelated
 fields. They use WordPress/WPML stubs and do not replace an end-to-end ATE test.
 
-The optional `node tests/simple-repeater-wpml-modal.cjs` fixture requires
-Playwright, Chrome and read-only SSH access to a WPML installation. Configure
-`IU_WPML_SSH_HOST`, `IU_WPML_SSH_KEY` and `IU_WPML_WP_ROOT` in the environment.
-It reads the installed modal assets, mocks requests in an isolated browser and
-does not load WordPress or write site data.
+The optional `node tests/simple-repeater-wpml-modal.cjs` uses Playwright and
+Chrome with a **local** snapshot. Follow the [QA preflight](../tests/README.md#development-access).
+If WPML is available and copying licensed assets is authorized, use managed
+SFTP to stage only the files listed by `node tests/simple-repeater-wpml-modal.cjs --list`
+in a private temporary directory outside the checkout and synced storage.
+Preserve relative paths, verify hashes against the approved installation and
+set `IU_WPML_FIXTURE_DIR` to that absolute directory. Remove the snapshot after QA.
+The fixture blocks browser network requests and mocks AJAX. It cannot verify
+a live translation or establish where the snapshot came from.
 
-Before release, use a disposable post and term in the installed WPML setup:
+For separately approved live QA use disposable content only on the designated
+development installation. If WPML is missing, report that gap.
 
 1. Add two rows with distinct titles/descriptions, a numeric-only title, an image
    and a link. Send new translation jobs and confirm separate editor units.

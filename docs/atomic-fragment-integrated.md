@@ -1,5 +1,8 @@
 # Atomic element fragment cache — staging acceptance, 2026-10-05
 
+> Historical evidence only. Previous targets, permissions and next steps
+> have expired. Follow the [current QA instructions](../tests/README.md).
+
 ## Result and scope
 
 PASS for the installed Elementor **4.3.3 / Pro 4.3.1** pair on metrica staging

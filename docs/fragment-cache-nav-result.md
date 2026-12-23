@@ -1,5 +1,8 @@
 # Widget root expansion: stopped acceptance — 2026-10-02
 
+> Historical evidence only. Previous targets, permissions and next steps
+> have expired. Follow the [current QA instructions](../tests/README.md).
+
 ## Scope and status
 
 The requested scope was expanded during this run from WP Menu roots to all widget roots that expose the opt-in. That general expansion is **not implemented or accepted**. The first actual WP Menu acceptance gate failed with a specific replay-context blocker, so further acceptance stopped in accordance with the instruction to stop on a failed check.

@@ -1,5 +1,8 @@
 # Elementor 4.3.4 / Pro 4.3.1 acceptance — PASS, 2026-10-06
 
+> Historical evidence only. Previous targets, permissions and next steps
+> have expired. Follow the [current QA instructions](../tests/README.md).
+
 Current status: PASS after the native asset-order and loop stylesheet corrections. Earlier STOP findings and browser timeouts below are retained chronologically; the later successful repeat supersedes them. Exact-pair release approval is recorded at the end.
 
 Authorized target: metrica staging only. The user confirmed backup readiness

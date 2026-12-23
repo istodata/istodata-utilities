@@ -1,6 +1,6 @@
 # Minimal QA plan for the new isolated installation
 
-Wait for the user to identify the new Cloudways application and URL. Verify the target, existing versions, normal access, the legitimate Elementor Pro installation/entitlement and the native Elementor cache setting before changes. Report any missing dependency; do not copy credentials or install anything until the environment is identified and its intended setup is clear.
+Use only the approved development site. Follow [project instructions](../AGENTS.md) and the [QA preflight](../tests/README.md#development-access) before access. Verify versions, normal access, Pro entitlement and the native Elementor cache setting before changes. Report missing dependencies. Never reuse historical probes, credentials or fixture IDs.
 
 1. Prepare one disposable unpublished Elementor document and the minimum disposable post data. Record owned IDs, test-specific cache keys and original Kit files/settings; use a private test endpoint or other controlled frontend request that does not publish the page. Use a scoped candidate with a reliable finally/rollback and no broad cache or database restores.
 2. Save an untouched Atomic Loop with Kit cache opt-in and inspect the native saved query. In the same real frontend request exercise one eligible Atomic Loop alongside one Classic loop. Compare native, cold and hit HTML, resulting IDs and query/avoid-list side effects; prove the hit skips original loop execution. Exercise active avoid/offset only enough to verify conservative bypass.
