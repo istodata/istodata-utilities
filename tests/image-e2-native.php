@@ -20,6 +20,33 @@ try {
     file_put_contents($paths[1], "# content\n");
     if ($cx) (new CompressX_Webp_Rewrite())->create_rewrite_rules();
     else do_action('webpc_refresh_loader',true);
+    if (!$pilot) {
+        $blocks = [];
+        foreach (array_slice($paths,1,$cx ? 2 : 3) as $path) $blocks[] = file_get_contents($path);
+        $digest = hash('sha256',implode("\n",$blocks));
+        echo 'Native SHA-256 '.$digest."\n";
+        // Same generated blocks on 6.7.5 and 6.7.6 under this exact CLI fixture.
+        if (!$cx) check_image($digest === 'bda86082ffb967b00755e686aa49c8c7d9c485738f2336595d258f1313415964',
+            'Converter native contract');
+        // Model the literal native predicate, never interpret server regex. A zero
+        // weight still matches: this is a limitation, not a successful HTTP test.
+        $format = $cx ? 'avif' : 'webp';
+        $token = 'image/'.$format;
+        foreach (array_slice($blocks,0,2) as $block) {
+            check_image(str_contains($block, "RewriteCond %{HTTP_ACCEPT} $token\n"), 'literal Accept condition');
+            foreach (['jpg','jpeg','png'] as $ext) {
+                check_image(str_contains($block, '/$1.'.$ext.'.'.$format.' -f') &&
+                    str_contains($block, '/$1.'.$ext.'.'.$format." [NC,T=$token,L]"), 'native sidecar '.$ext);
+                $original = $ext === 'png' ? 'image/png' : 'image/jpeg';
+                foreach ([['',true,$original], ['image/jpeg,image/png',true,$original],
+                    [$token,false,$original], [$token.',*/*',true,$token],
+                    [$token.';q=0,'.$original,true,$token]] as [$accept,$exists,$expected]) {
+                    $actual = $exists && str_contains($accept,$token) ? $token : $original;
+                    check_image($actual === $expected, 'literal negotiation '.$ext.' '.$accept);
+                }
+            }
+        }
+    }
     if ($pilot) {
         foreach ($paths as $index=>$path) {
             $input = $pilot.$index.'.txt';

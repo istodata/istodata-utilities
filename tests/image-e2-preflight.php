@@ -11,7 +11,7 @@ $_SERVER['DOCUMENT_ROOT'] = dirname(WP_CONTENT_DIR);
 $_SERVER['SERVER_SOFTWARE'] = 'LiteSpeed';
 function wp_normalize_path($v) { return str_replace('\\','/',$v); }
 function untrailingslashit($p) { return rtrim($p,'/'); }
-function home_url() { return 'https://images.example.org'; }
+function home_url() { return $GLOBALS['fixture_home'] ?? 'https://images.example.org'; }
 function site_url() { return home_url(); }
 function is_multisite() { return false; }
 function wp_get_environment_type() { return 'production'; }

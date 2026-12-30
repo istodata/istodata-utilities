@@ -6,7 +6,7 @@ Instructions for Codex agents working on the ISTODATA Kit plugin.
 
 - This is a WordPress plugin.
 - The plugin directory is `istodata-utilities`.
-- Use the primary plugin checkout's parent directory for local ZIP output.
+- Reserve the shared ISTODATA PLUGINS directory exclusively for the approved production distribution of Kit. Only an explicitly approved release may replace its istodata-utilities.zip.
 - The GitHub releases page is `https://github.com/istodata/istodata-utilities/releases`.
 
 ## Default Workflow
@@ -122,7 +122,7 @@ When creating a manual test zip for upload through WordPress Admin -> Plugins ->
 - Do not put files directly at the zip root.
 - Do not create nested plugin folders such as `istodata-utilities/istodata-utilities/istodata-utilities.php`.
 - Zip entry paths must use forward slashes. Do not ship archives whose entries contain Windows backslashes.
-- Save the zip in the local ZIP output directory.
+- Save test builds under `%LOCALAPPDATA%\ISTODATA\Kit\test-builds\<task-id>\dev-only\istodata-utilities.zip` outside Drive, plugin checkouts and distribution folders. Use an isolated local staging directory. Never stage, copy or rename a test build into the shared directory, even temporarily. Verify SHA-256 before installation.
 - Exclude development and temporary files:
   - `tests/` and test fixtures
   - `docs/` and historical development archives
@@ -141,7 +141,7 @@ After creating the zip, always inspect the archive contents before giving it to 
 
 Required zip verification checklist:
 
-- Verify the exact absolute output path against the local Kit instructions.
+- Verify the resolved absolute path for the build type above, rejecting links to a shared destination. Record the SHA-256.
 - `istodata-utilities/istodata-utilities.php` exists inside the zip.
 - `istodata-utilities.php` does not exist at the zip root.
 - `istodata-utilities/istodata-utilities/istodata-utilities.php` does not exist.
@@ -159,11 +159,12 @@ Only do this after the user confirms the WordPress manual test is OK and asks fo
 2. Make sure release work is based on the GitHub default branch `main`, not the old local `master` branch.
 3. Update the plugin header version and `IU_PLUGIN_VERSION`.
 4. Move `CHANGELOG.md` entries from `Unreleased` to the release heading.
-5. Create a clean release zip in the parent plugin directory using the same exclusions and archive verification checklist as **Local Test Zip** above.
+5. Build and verify a clean release ZIP in isolated local staging using the exclusions and archive checks above. Keep the approved shared ZIP in place until the new release is published and verified.
 6. Create tag `vX.Y.Z`.
 7. Create the GitHub release with title `ISTODATA Kit vX.Y.Z`.
 8. Upload the asset as `istodata-utilities.zip`.
 9. Publish or keep as draft exactly as requested by the user.
+10. Only for a published, approved release, verify the public asset against the release SHA-256, replace the shared istodata-utilities.zip in the primary checkout parent and verify its SHA-256 again. Never promote a draft.
 
 Prefer authenticated GitHub tooling (`gh` or the GitHub connector) when available. If authentication is missing, stop and report what is needed.
 

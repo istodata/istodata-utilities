@@ -113,6 +113,8 @@ final class IU_E2_Inspection {
                 $this->report($source . ' · Ελέγξτε την ύπαρξη και την ασφαλή ανάγνωση των κανόνων.');
             } else {
                 $targets = iu_e2_targets($this->scope, $dir, $this->bases);
+                $targets['root'] = $dir === $this->root;
+                $targets['host'] = $this->scope['host'];
                 iu_e2_inspect_rules($text, $targets, $this->native[$dir] ?? 0, $this->cx,
                     function ($line, $message) use ($source) {
                         $this->report($source . ($line ? ', γραμμή ' . $line : '') . ' · ' . $message);

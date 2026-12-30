@@ -70,6 +70,17 @@ foreach (array('flat' => 2, 'ym' => 1, 'mixed' => 3, 'selected' => 1) as $profil
     check_library($r['groups']['gallery/sub/'] === 2 && array_sum($r['groups']) === $r['outside'], 'Grouping');
 }
 $wpdb = new IU_E2_Library_DB();
+$year_month = false;
+$wpdb->paths = ['brand.png','art.jpg','2026/01/.hidden.jpg','2026/01/gate.php.jpg'];
+$scope = ['profile'=>'selected','files'=>['brand.png'],'dirs'=>[]];
+$r = iu_e2_library($scope);
+check_library($r['eligible_ym']===0 && $r['suggestion']==='flat', 'Unsafe names do not suggest Mixed');
+$wpdb->paths = array_merge(array_fill(0,1549,'logo.jpg'),array_fill(0,1139,'2026/01/logo.png'));
+$wpdb->paths[0]='brand.png';
+$r = iu_e2_library($scope);
+check_library($r['covered']===1 && $r['eligible_flat']===1549 && $r['eligible_ym']===1139 &&
+    $r['suggestion']==='mixed' && $scope['profile']==='selected', 'Mixed potential never changes selection');
+$wpdb = new IU_E2_Library_DB();
 $wpdb->limit = 100001;
 $scope['profile'] = 'flat';
 $scope['files'] = array();

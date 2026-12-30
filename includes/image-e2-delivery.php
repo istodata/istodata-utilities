@@ -9,7 +9,7 @@ function iu_e2_native_valid($lines, $slot, $cx) {
     $headers = [];
     $types = [];
     $matches = false;
-    $engine = false;
+    $engine = $inherit = $started = false;
     $rewrites = [];
     $conditions = [];
     foreach ($lines as $line) {
@@ -43,25 +43,30 @@ function iu_e2_native_valid($lines, $slot, $cx) {
             continue;
         }
         if ($module !== 'rewrite') return false;
-        if (strcasecmp($line, 'RewriteEngine On') === 0) { $engine = true; continue; }
-        if (strcasecmp($line, 'RewriteOptions Inherit') === 0) continue;
+        if (strcasecmp($line, 'RewriteEngine On') === 0) {
+            if ($started || $engine) return false;
+            $engine = true;
+            continue;
+        }
+        if (strcasecmp($line, 'RewriteOptions Inherit') === 0) {
+            if (!$engine || $started || $inherit) return false;
+            $inherit = true;
+            continue;
+        }
+        $started = true;
+        if (!$engine) return false;
         if (stripos($line, 'RewriteCond ') === 0 && count($conditions) < 4) {
             $conditions[] = substr($line, 12);
             continue;
         }
-        if (!$engine) return false;
         if ($line === 'RewriteRule . - [L]' && in_array($conditions, [
             ['%{QUERY_STRING} original$'], ['%{QUERY_STRING} original$', '%{REQUEST_FILENAME} -f'],
         ], true)) {
             $conditions = [];
             continue;
         }
-        if ($line === 'RewriteRule \.(?:jpe?g|png)$ - [NC,L]' && count($conditions) === 2 &&
-            strpos($conditions[0], '%{HTTP_ACCEPT} ') === 0 && strpos($conditions[0], 'image/webp') !== false &&
-            $conditions[1] === '%{REQUEST_FILENAME} -f') {
-            $conditions = [];
-            continue;
-        }
+        // A substring such as "image/webp" does not prove a custom Accept
+        // condition is safe. Only the literal generated predicates below qualify.
         if (count($conditions) === 3 &&
             ($conditions[1] === '%{REQUEST_FILENAME} -f' || $conditions[1] === $conditions[2] . ' [OR]')) {
             unset($conditions[1]);
@@ -83,6 +88,7 @@ function iu_e2_native_valid($lines, $slot, $cx) {
         if ($path !== $target . '/$1.' . $ext ||
             $conditions !== ['%{HTTP_ACCEPT} image/' . $format, '%{DOCUMENT_ROOT}' . $path . '.' . $format . ' -f']) return false;
         $conditions = [];
+        if (isset($rewrites[$format][$ext]) || ($format === 'avif' && isset($rewrites['webp'][$ext]))) return false;
         $rewrites[$format][$ext] = true;
     }
     if ($module !== '' || $conditions || $matches) return false;

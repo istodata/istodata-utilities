@@ -48,13 +48,13 @@ function assertMissing() {
     assert(!panel.includes('Απαιτείται ενέργεια'));
     assert(!field('issues').textContent.includes(missingLabel));
 }
-let calls = 0, pending, written = [], missing = true;
+let calls = 0, pending, written = [], missing = true, verdict, sample;
 w.fetch = async (_, {body}) => {
     calls++;
     assert.equal(body.get('action'), 'iu_e2');
     assert.equal(body.get('nonce'), 'fixture');
     const data = {id:'abc',proof:'xyz', optimizer:'CompressX', warnings:[],errors:[],
-        library:{total:5,covered:2,outside:3,groups:{'<img src=bad>':3},flat:2,ym:3,other:0,ambiguous:0,percent:40,suggestion:'mixed',errors:[]},
+        library:{total:5,covered:2,outside:3,groups:{'<img src=bad>':3},flat:2,ym:3,eligible_flat:2,eligible_ym:3,other:0,ambiguous:0,percent:40,suggestion:'mixed',errors:[]},
         rules:{},lengths:{}};
     if (body.get('mode') === 'generate') {
         data.library = null;
@@ -65,7 +65,17 @@ w.fetch = async (_, {body}) => {
             data.lengths[n] = data.rules[n].length;
         }
     }
+    if (sample) Object.assign(data.library, sample);
     if (missing) Object.assign(data, {missingOptimizer:true, optimizer:missingLabel, proof:'', errors:[missingLabel,'Other issue']});
+    if (verdict) {
+        data.status = verdict;
+        data.scope = 'Flat · uploads';
+        if (verdict === 'WARNING') data.warnings = ['Coverage'];
+        else {
+            data.proof = '';
+            data.errors = [verdict === 'UNVERIFIED' ? 'UNVERIFIED · Version' : '.htaccess, γραμμή 4 · RewriteRule'];
+        }
+    }
     if (pending) await pending;
     return {json:async()=>({success:true,data})};
 };
@@ -80,10 +90,32 @@ async function run() {
     field('profile').dispatchEvent(new w.Event('change'));
     assertMissing();
     missing = false;
+    for (verdict of ['UNVERIFIED','BLOCKED','WARNING']) {
+        field('check').click(); await tick();
+        assert.equal(field('state').textContent,verdict);
+        assert.equal(field('approval').hidden,verdict !== 'WARNING');
+        assert.match(field('issues').textContent,/Flat · uploads/);
+        assert.match(field('issues').textContent,new RegExp(verdict));
+        assert.match(field('library').textContent,/Mixed 5/);
+        assert.equal(field('profile').value,'flat');
+    }
+    verdict = undefined;
+    for (const [covered, total, percent, label] of [
+        [0, 2688, 0, '0%'], [1, 2688, 0, '<1%'], [1, 200, 0.5, '<1%'],
+        [1, 101, 1, '<1%'], [1, 100, 1, '1%'], [3, 200, 1.5, '1,5%']
+    ]) {
+        sample = {covered, total, percent, outside:total - covered};
+        field('check').click(); await tick();
+        assert(field('library').textContent.includes('Κάλυψη ' + covered + ' από ' + total + ' (' + label + ')'));
+    }
+    sample = undefined;
+    field('profile').dispatchEvent(new w.Event('change'));
     assert.equal(field('profile').value,'flat');
     assert(field('approval').hidden);
     field('check').click(); await tick();
     assert(!field('state').hidden && !field('optimizer').matches('.chip'));
+    assert.equal(field('state').textContent,'PASS');
+    assert.match(field('status').textContent,/τοπικός έλεγχος/);
     assert.equal(field('optimizer').textContent, 'CompressX');
     assert.match(field('library').textContent,/2 από 5 \(40%\)/);
     assert(!q('#iu-e2-library img'));
@@ -91,6 +123,7 @@ async function run() {
     field('public').click();field('generate').click();await tick();
     assert.match(field('library').textContent,/2 από 5/);
     assert.equal(q('#iu-e2-output pre').textContent,'test-Vary');
+    assert.match(field('status').textContent,/Δεν εφαρμόστηκαν/);
     const instructions = Array.from(field('output').querySelectorAll('pre'), p => p.previousElementSibling.textContent);
     const guide = new JSDOM(panel).window.document.body.textContent;
     const docs = readFileSync(cwd+'/docs/image-e2.md','utf8');

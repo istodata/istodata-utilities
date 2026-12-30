@@ -59,7 +59,22 @@ function e2_requests($plugin) {
     $options['istodata_utilities_settings']['hosting']['image_format_cache'] = $plugin;
     e2_call([],409);
     unset($options['istodata_utilities_settings']);
+    $file = WP_PLUGIN_DIR.'/'.$plugin;
+    $version = file_get_contents($file);
+    if ($plugin === IU_IMAGE_CF) {
+        file_put_contents($file,'6.7.6');
+        $patch = e2_call([]);
+        expect_e2($patch['status']==='PASS' && $patch['proof'] && iu_image_settings_error($plugin)!=='', '6.7.6 E2 only');
+        $options['webpc_settings']['loader_type']='passthru';
+        expect_e2(e2_call([])['status']==='BLOCKED','6.7.6 non-native loader');
+        unset($options['webpc_settings']['loader_type']);
+    }
+    file_put_contents($file,$plugin === IU_IMAGE_CF ? '6.7.7' : '0.9.41');
+    $unknown = e2_call([]);
+    expect_e2($unknown['status']==='UNVERIFIED' && !$unknown['proof'] && !$unknown['rules'], 'unverified version fails closed');
+    file_put_contents($file,$version);
     $first = e2_call([]);
+    expect_e2($first['status']==='PASS' && str_contains($first['scope'],'Mixed'), 'scoped PASS');
     expect_e2(!$first['errors'] && $first['proof'] && !$first['rules'] && $first['library']['covered']===1, 'draft without rules');
     expect_e2(get_option('iu_e2_selection')===['profile'=>'mixed','dirs'=>'gallery/','urls'=>''], 'selection only, no consent stored');
     $generate = ['mode'=>'generate','proof'=>$first['proof']];
@@ -72,13 +87,22 @@ function e2_requests($plugin) {
     expect_e2($wpdb->calls===$before && $reply['library']===null,'no repeated SQL on generation');
     $wpdb->last_error='sensitive detail';
     $advisory=e2_call([]);
-    expect_e2(!$advisory['errors'] && $advisory['warnings'] && $advisory['proof'] &&
+    expect_e2($advisory['status']==='WARNING' && !$advisory['errors'] && $advisory['warnings'] && $advisory['proof'] &&
         !str_contains(serialize($advisory),'sensitive detail'),'SQL failure advisory only');
     $wpdb->last_error='';
     expect_e2(array_keys($reply['rules'])===['Vary','Excluded','Guard','Private'], 'four confirmed rules');
+    $root = ABSPATH.'.htaccess';
+    $safe = file_get_contents($root);
+    file_put_contents($root,"RewriteCond %{HTTP_COOKIE} member\nRewriteRule ^ - [F,L]\nRequire all denied\n");
+    $denied = e2_call($generate);
+    expect_e2($denied['status']==='BLOCKED' && count($denied['errors'])===2 &&
+        str_contains($denied['errors'][0],'.htaccess, γραμμή 2') &&
+        !str_contains(serialize($denied),ABSPATH) && !str_contains(serialize($denied),'HTTP_COOKIE') &&
+        !$denied['rules'] && !$denied['proof'], 'changed restrictions block generation without disclosing rules');
+    file_put_contents($root,$safe);
     $options['blog_public']=0;
     $blocked=e2_call($generate);
-    expect_e2(!empty($blocked['errors']) && !$blocked['proof'] && !$blocked['rules'], 'recheck on generate');
+    expect_e2($blocked['status']==='BLOCKED' && !empty($blocked['errors']) && !$blocked['proof'] && !$blocked['rules'], 'recheck on generate');
     $options['blog_public']=1;
     e2_call(['profile'=>'flat']);
     e2_call($generate,409);

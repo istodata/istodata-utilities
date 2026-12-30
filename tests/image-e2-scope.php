@@ -15,6 +15,13 @@ $one = $base . 'pick/one.jpg';
 $all = fixture('mixed', "gallery/\nelementor/thumbs/", $one);
 check(!$all['errors'], 'combined');
 $rules = iu_e2_rules($all);
+foreach (['authorization','range','wordpress_','wp-postpass_','wp_woocommerce_session_','phpsessid',
+    'http.request.uri.query eq ""','http.request.method eq "GET"'] as $guard) {
+    foreach ($rules as $rule) check(str_contains($rule,$guard),'request guard '.$guard);
+}
+foreach (['image/jpeg','image/png','image/avif','image/webp','"private"','"Accept"','set-cookie','http.response.code eq 200'] as $token) {
+    foreach (['Guard','Private'] as $name) check(str_contains($rules[$name],$token),'response guard '.$token);
+}
 // The EF619 target is now intentionally narrower for future uploads.
 foreach ($rules as $name=>$rule) {
     check(strlen($rule)<=4096 && str_contains($rule,'contains "/."'),$name.' hidden');

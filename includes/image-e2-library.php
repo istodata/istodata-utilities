@@ -8,11 +8,14 @@ function iu_e2_library($scope) {
 
     $result = array(
         'total' => 0, 'covered' => 0, 'outside' => 0, 'percent' => 0,
+        'eligible_flat' => 0, 'eligible_ym' => 0,
         'groups' => array(), 'flat' => 0, 'ym' => 0, 'other' => 0, 'ambiguous' => 0,
         'suggestion' => get_option('uploads_use_yearmonth_folders') ? 'ym' : 'flat',
         'errors' => array(),
     );
     $empty = $result;
+    // Compare the two standard levels without carrying Selected or extra paths.
+    $standard = ['profile'=>'mixed', 'dirs'=>[], 'files'=>[]];
     $last = 0;
     $batch = 1000;
     $deadline = microtime(true) + 10;
@@ -60,6 +63,9 @@ function iu_e2_library($scope) {
                 } else {
                     $result['other']++;
                 }
+                if (iu_e2_match($standard, $path)) {
+                    $result[$slash === false ? 'eligible_flat' : 'eligible_ym']++;
+                }
                 if (iu_e2_match($scope, $path)) {
                     $result['covered']++;
                     continue;
@@ -87,8 +93,8 @@ function iu_e2_library($scope) {
     if ($overflow) {
         $result['groups']['Λοιπές διαδρομές'] = $overflow;
     }
-    if (($result['suggestion'] === 'ym' && $result['flat']) ||
-        ($result['suggestion'] === 'flat' && $result['ym'])) {
+    if (($result['suggestion'] === 'ym' && $result['eligible_flat']) ||
+        ($result['suggestion'] === 'flat' && $result['eligible_ym'])) {
         $result['suggestion'] = 'mixed';
     }
     return $result;

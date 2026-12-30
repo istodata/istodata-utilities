@@ -39,11 +39,18 @@
         if (data.errors.length) return;
         const suggested = profile.querySelector('option[value="' + data.suggestion + '"]');
         append(box, 'strong', 'Πρόταση · ' + suggested.textContent);
-        append(box, 'p', data.flat + data.ym === 0 ?
+        append(box, 'p', data.eligible_flat + data.eligible_ym === 0 ?
             'Η πρόταση βασίζεται μόνο στη ρύθμιση του WordPress. Δεν βρέθηκε επαρκές δείγμα.' :
             'Απευθείας στα uploads ' + data.flat + ' · Έτος/μήνας ' + data.ym + ' · Άλλες διαδρομές ' + (data.other + data.ambiguous));
+        if (data.eligible_flat && data.eligible_ym) {
+            append(box, 'p', 'Δυνητική κάλυψη ανά διαδρομή · Flat ' + data.eligible_flat +
+                ' · Year/Month ' + data.eligible_ym + ' · Mixed ' + (data.eligible_flat + data.eligible_ym) +
+                '. Το Mixed περιλαμβάνει και μελλοντικά αρχεία. Δεν επιλέγεται αυτόματα.');
+        }
+        const percent = data.covered > 0 && data.covered * 100 < data.total
+            ? '<1' : data.percent.toLocaleString('el-GR');
         append(box, 'p', 'Κάλυψη ' + data.covered + ' από ' + data.total +
-            (data.total ? ' (' + data.percent.toLocaleString('el-GR') + '%)' : '') + ' · Εκτός επιλογής ' + data.outside);
+            (data.total ? ' (' + percent + '%)' : '') + ' · Εκτός επιλογής ' + data.outside);
         if (data.outside) {
             const details = append(box, 'details', '');
             append(details, 'summary', 'Εκτός επιλογής ανά φάκελο');
@@ -111,7 +118,7 @@
             if (stamp !== revision) return;
             if (!success) {
                 reset();
-                status.textContent = typeof data === 'string' ? data : 'Ανανεώστε τη σελίδα και δοκιμάστε ξανά.';
+                status.textContent = 'BLOCKED · ' + (typeof data === 'string' ? data : 'Ανανεώστε τη σελίδα και δοκιμάστε ξανά.');
                 return;
             }
             field('optimizer').textContent = data.optimizer;
@@ -120,15 +127,22 @@
             if (data.library) coverage(data.library);
             const issues = field('issues');
             issues.replaceChildren();
-            for (const message of [...data.errors, ...data.warnings]) {
-                if (message !== data.optimizer) append(issues, 'p', message);
+            const verdict = data.status || (data.errors.length ? 'BLOCKED' : data.warnings.length ? 'WARNING' : 'PASS');
+            append(issues, 'strong', (state.hidden ? 'BLOCKED · ' : '') + 'Περιοχή ελέγχου · ' + (data.scope || profile.value));
+            for (const message of data.errors) {
+                if (message === data.optimizer) continue;
+                append(issues, 'p', message.startsWith('UNVERIFIED · ') ? message : 'BLOCKED · ' + message);
             }
-            state.textContent = state.hidden ? '' : data.errors.length ? 'Απαιτείται ενέργεια' : 'Ο τοπικός έλεγχος ολοκληρώθηκε';
-            state.className = data.errors.length ? 'chip orange' : 'chip';
-            proof = data.proof;
+            for (const message of data.warnings) append(issues, 'p', 'WARNING · ' + message);
+            state.textContent = state.hidden ? '' : verdict;
+            state.className = 'chip ' + (verdict === 'PASS' ? 'green' : verdict === 'BLOCKED' ? 'red' : 'orange');
+            proof = !data.errors.length && ['PASS', 'WARNING'].includes(verdict) ? data.proof : '';
             field('approval').hidden = !proof;
             if (!proof) approval.checked = false;
-            status.textContent = 'Η επιλογή αποθηκεύτηκε. Το Cloudflare δεν έχει επαληθευτεί.';
+            const result = !proof ? 'Δεν παράγονται κανόνες. Διατηρήστε private/BYPASS και ελέγξτε τα ευρήματα.' :
+                mode === 'generate' ? 'Δημιουργήθηκαν τέσσερις κανόνες. Δεν εφαρμόστηκαν στο Cloudflare.' :
+                'Ο τοπικός έλεγχος επιτρέπει τη δημιουργία κανόνων μετά την επιβεβαίωση δημόσιας χρήσης.';
+            status.textContent = result + ' Η ενεργοποίηση και η παράδοση στο Cloudflare δεν έχουν επαληθευτεί.';
             if (proof && mode === 'generate') showRules(data);
         } catch {
             if (stamp !== revision) return;

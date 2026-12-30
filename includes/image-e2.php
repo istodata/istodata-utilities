@@ -78,9 +78,20 @@ function iu_e2_ajax() {
         !update_option('iu_e2_selection', $input, false) && get_option('iu_e2_selection') !== $input) {
         wp_send_json_error('Η αποθήκευση της επιλογής απέτυχε.', 500);
     }
+    $warnings = array_values(array_unique(array_merge($scope['warnings'], $library['errors'] ?? array())));
+    $status = $warnings ? 'WARNING' : 'PASS';
+    foreach ($errors as $error) {
+        if (strpos($error, 'UNVERIFIED · ') !== 0) {
+            $status = 'BLOCKED';
+            break;
+        }
+        $status = 'UNVERIFIED';
+    }
     wp_send_json_success(array(
+        'status' => $status, 'scope' => iu_e2_profiles()[$scope['profile']] .
+            ($scope['dirs'] ? ' + πρόσθετοι φάκελοι' : ''),
         'id' => $id, 'optimizer' => $optimizer, 'missingOptimizer' => !$plugin, 'library' => $library,
-        'errors' => array_values(array_unique($errors)), 'warnings' => array_merge($scope['warnings'], $library['errors'] ?? array()),
+        'errors' => array_values(array_unique($errors)), 'warnings' => $warnings,
         'lengths' => array_map('strlen', $rules),
         'proof' => $errors ? '' : wp_create_nonce($action),
         'rules' => $generate && !$errors ? $rules : array(),
@@ -93,14 +104,15 @@ function iu_e2_panel() {
     $profile = $saved['profile'] ?? (get_option('uploads_use_yearmonth_folders') ? 'ym' : 'flat');
     $plugin = iu_image_optimizer();
     $problem = iu_image_settings_error($plugin, false);
+    $state = !$problem ? 'Δεν έχει ελεγχθεί' : (strpos($problem, 'UNVERIFIED · ') === 0 ? 'UNVERIFIED' : 'BLOCKED');
     ?>
     <div class="field wide iu-e2" data-field="image_format_cache" id="image_format_cache" tabindex="-1"
          data-nonce="<?php echo esc_attr(wp_create_nonce('iu_e2')); ?>">
         <strong>Συμβατότητα εικόνων με την cache του CDN</strong>
         <p>Το Kit δημιουργεί τέσσερις κανόνες για δημόσιες εικόνες JPG, JPEG και PNG. Τους εφαρμόζετε στο Cloudflare. Το Kit δεν αλλάζει τις ρυθμίσεις του server ή του CDN.</p>
         <p><strong id="iu-e2-optimizer"<?php if (!$plugin) echo ' class="chip orange"'; ?>><?php echo esc_html(iu_e2_optimizer_label($plugin)); ?></strong>
-            <span id="iu-e2-state"<?php if (!$plugin) echo ' hidden'; ?> class="chip <?php echo $problem ? 'orange' : ''; ?>"><?php if ($plugin) echo $problem ? 'Απαιτείται ενέργεια' : 'Δεν έχει ελεγχθεί'; ?></span></p>
-        <p id="iu-e2-initial"><?php echo esc_html($plugin && $plugin !== 'multiple' ? $problem : ''); ?></p>
+            <span id="iu-e2-state"<?php if (!$plugin) echo ' hidden'; ?> class="chip <?php echo $problem ? 'orange' : ''; ?>"><?php if ($plugin) echo esc_html($state); ?></span></p>
+        <p id="iu-e2-initial"><?php echo esc_html($plugin && $plugin !== 'multiple' ? preg_replace('/^UNVERIFIED · /', '', $problem) : ''); ?></p>
         <div class="iu-e2-inputs">
             <label for="iu-e2-profile">Ποιες εικόνες είναι δημόσιες;</label>
             <select id="iu-e2-profile" autocomplete="off">
@@ -121,7 +133,7 @@ function iu_e2_panel() {
                 <p>Κάθε φάκελος επεκτείνει την επιλογή, ακόμη και για συγκεκριμένα URL. Καλύπτονται οι σημερινές και μελλοντικές εικόνες μόνο στο δηλωμένο επίπεδο.</p>
             </details>
             <button type="button" class="button" id="iu-e2-check">Έλεγχος συμβατότητας</button>
-            <p>Ο έλεγχος αποθηκεύει την έγκυρη επιλογή χωριστά από τις άλλες ρυθμίσεις. Δεν ενεργοποιεί την cache.</p>
+            <p>Ο έλεγχος αποθηκεύει μόνο την επιλογή. Η παραγωγή κανόνων δεν ενεργοποιεί το Cloudflare. Επαληθεύστε χωριστά την παράδοση ανά Accept.</p>
         </div>
         <div id="iu-e2-library"></div>
         <div id="iu-e2-issues"></div>
@@ -152,6 +164,7 @@ function iu_e2_panel() {
             <p>Ενεργοποιήστε τον κανόνα Private τελευταίο.</p>
             <p>Αφήστε αμετάβλητα το global Browser Cache TTL, το Edge TTL και το cache key. Με τις εκφράσεις της 3.1.1, αν οι υπόλοιπες ρυθμίσεις είναι σωστές, αρκεί να ορίσετε Browser TTL → Respect origin στον Vary. Με τις εκφράσεις της 3.1.0 αντικαταστήστε και τους τέσσερις κανόνες μετά από BYPASS και purge. Δώστε προτεραιότητα στα BYPASS προστασίας.</p>
             <h4>Επαλήθευση</h4>
+            <p>Δοκιμάστε και ρητό q=0 για AVIF και WebP. Ο native κανόνας μπορεί να αναγνωρίσει το format παρότι ο browser το απορρίπτει. Αν λάβετε το απαγορευμένο format, διατηρήστε BYPASS και καταγράψτε την απόκλιση.</p>
             <p>Πριν άρετε το προσωρινό BYPASS, επιβεβαιώστε με GET τα σωστά bytes, Content-Type, Cache-Control: private και Vary: Accept. Μετά, ελέγξτε MISS → HIT χωριστά με και χωρίς αποδοχή AVIF ή WebP και με αντίστροφη σειρά. Στις αποκρίσεις MISS και HIT προς τον browser επιβεβαιώστε Cache-Control: private και Vary: Accept. Αν λείπει το private, επαναφέρετε το BYPASS και ελέγξτε το Browser TTL στον Vary. Χωρίς αυτή τη ρύθμιση στον Vary, το Cloudflare μπορεί να αφαιρέσει το private από την απόκριση προς τον browser ακόμη και με Cloudflare only ON. Μετά από αλλαγή εικόνας ή παραγώγου κάντε purge στα αρχικά URL όλων των μεγεθών και επαναλάβετε.</p>
             <h4>Αλλαγές και επαναφορά</h4>
             <p>Πριν αλλάξετε πρόσβαση, φακέλους ή optimizer, εφαρμόστε BYPASS στην παλιά και νέα εμβέλεια, απενεργοποιήστε το Private και κάντε purge με τον Vary και το Respect origin ακόμη ενεργά. Ελέγξτε ότι καμία παραλλαγή δεν δίνει HIT. Αποσύρετε τους άλλους κανόνες και ελέγξτε τα native headers πριν επαναφέρετε την προηγούμενη πολιτική. Η απενεργοποίηση ή διαγραφή του Kit δεν καταργεί τους κανόνες στο Cloudflare.</p>

@@ -25,6 +25,70 @@ foreach ([$four,$flat,$mixed,$ym,$gallery] as $choice) {
     expect_e2(!$check($choice), 'pilot guards '.$choice['profile'].' '.implode(',', $choice['dirs']));
 }
 foreach ($pilot as $name) unlink("$uploads/$name");
+// Cloud1 pilots: preserve actual directive order and line numbers, anonymize host and files.
+$uploadsRules = "$uploads/.htaccess";
+$savedRules = file_get_contents($uploadsRules);
+$fixture_home = 'https://www.example.org';
+$origin = home_url().'/wp-content/uploads';
+foreach (['brand.png','art.jpg','art.HTM.jpg'] as $name) touch("$uploads/$name");
+$single = iu_e2_scope(['profile'=>'selected','urls'=>"$origin/brand.png"],$origin);
+$pair = iu_e2_scope(['profile'=>'selected','urls'=>"$origin/brand.png\n$origin/art.jpg"],$origin);
+$redirect = 'RewriteRule ^ https://www.example.org%{REQUEST_URI} [R=301,L,NE]';
+$apex = 'RewriteCond %{HTTP_HOST} ^example\.org$ [NC]';
+$https = 'RewriteCond %{HTTPS} !=on [OR]';
+$www = 'RewriteCond %{HTTP_HOST} !^www\.example\.org$ [NC]';
+$acme = 'RewriteRule ^\.well-known/(acme-challenge|pki-validation)/ - [L]';
+$handler = 'AddHandler cgi-script .php .phtml .php3 .pl .py .jsp .asp .htm .shtml .sh .cgi';
+$pairGuard = "$handler\nOptions -ExecCGI\n";
+file_put_contents($root,"# canonical\nRewriteEngine On\n$apex\n$redirect\n");
+expect_e2(!$check($single), 'apex redirect line 4 / one logo');
+foreach (['flat','ym','mixed'] as $layout) {
+    expect_e2(!$check(iu_e2_scope(['profile'=>$layout],$origin)), "redirect only $layout");
+}
+$both = "RewriteEngine On\n$acme\n$https\n$www\n$redirect".str_repeat("\n",51)."$acme\n";
+file_put_contents($root,$both);
+file_put_contents($uploadsRules,str_repeat("\n",8).$pairGuard.$savedRules);
+expect_e2(!$check($pair), 'ACME/PKI 2+56, HTTPS 5 and Wordfence 9+10 / selected');
+foreach (['flat','ym','mixed'] as $layout) {
+    $why = $check(iu_e2_scope(['profile'=>$layout],$origin));
+    expect_e2(count($why)===1 && str_contains($why[0],'γραμμή 9') && str_contains($why[0],'CGI'), "future CGI ambiguity $layout");
+}
+expect_e2((bool)$check(iu_e2_scope(['profile'=>'selected','urls'=>"$origin/art.HTM.jpg"],$origin)), 'CGI intermediate extension');
+expect_e2((bool)$check(iu_e2_scope(['profile'=>'selected','urls'=>"$origin/art.jpg",'dirs'=>'gallery'],$origin)), 'Selected with an open level');
+file_put_contents($uploadsRules,$savedRules."\nAddHandler cgi-script .php .pl .cgi\nOptions -ExecCGI\n");
+expect_e2(!$check(iu_e2_scope(['profile'=>'mixed'],$origin)), 'closed script vocabulary permits open levels');
+foreach (["Options -ExecCGI\n","$handler\n","Options -ExecCGI\n$handler\n","$handler\nOptions +ExecCGI\n",
+    "$handler .jpg\nOptions -ExecCGI\n","$handler .avif\nOptions -ExecCGI\n","$handler .webp\nOptions -ExecCGI\n",
+    "$handler\nRewriteEngine On\nOptions -ExecCGI\n","$pairGuard\nRequire all denied\n",
+    "RewriteOptions InheritBefore\n","$apex\n$redirect\n"] as $k=>$extra) {
+    file_put_contents($uploadsRules,$savedRules."\n".$extra);
+    expect_e2((bool)$check($pair),"uploads conflict $k");
+}
+file_put_contents($uploadsRules,$savedRules);
+foreach (["$www\n$redirect","RewriteCond %{HTTPS} !=on\n$redirect","$apex\n$redirect"] as $ok) {
+    file_put_contents($root,$ok);
+    expect_e2(!$check($pair),'inert canonical condition');
+}
+foreach (["$https\n$redirect", "$apex [OR]\n$redirect", "$https\n$apex\n$www\n$redirect",
+    "$apex\nHeader set X-Frame-Options DENY\n$redirect", "$www\nRewriteRule ^ /gate.php [L]\n$redirect",
+    str_replace('!^','^',$both),str_replace('www\.example','other\.example',$both),
+    str_replace('%{REQUEST_URI}','/changed%{REQUEST_URI}',$both),str_replace('https://','http://',$both),
+    str_replace('https://www.', 'https://other.', $both),str_replace('[R=301,L,NE]','[R=301,L,NE,QSD]',$both),
+    str_replace('HTTPS','HTTP_COOKIE',$both),str_replace('pki-validation','pki-validation)|(^wp-content',$both),
+    str_replace(' - [L]',' /index.php [L]',$both),"$both\nRewriteRule ^ - [F,L]",
+    "RewriteRule ^unrelated/.* - [S=1]\n$both", "$both\nRewriteOptions Inherit",
+    "$both\nRewriteRule ^wp-content/uploads/.* - [F,L]",
+    "$both\nRewriteRule \.avif$ - [F,L]", "$both\nRewriteRule \.webp$ - [F,L]",
+    "$both\nRewriteCond %{HTTP:Authorization} .\nRewriteRule ^ /private [L]","$both\nRewriteOptions InheritDown"] as $k=>$rule) {
+    file_put_contents($root,$rule);
+    expect_e2((bool)$check($pair),"root guard $k");
+}
+$fixture_home = 'https://example.org';
+file_put_contents($root,'RewriteCond %{HTTP_HOST} ^www\.example\.org$ [NC]'."\n".str_replace('www.','',$redirect));
+expect_e2(!$check(iu_e2_scope(['profile'=>'flat'],home_url().'/wp-content/uploads')), 'www to apex');
+unset($fixture_home);
+foreach (['brand.png','art.jpg','art.HTM.jpg'] as $name) unlink("$uploads/$name");
+file_put_contents($root,$before);
 $cases = [
     'unrelated directory'=>['RewriteRule ^private/.*$ - [F,L]',false,false],
     'overlapping directory'=>['RewriteRule ^wp-content/uploads/gallery/.*$ - [F,L]',true,true],
@@ -82,6 +146,11 @@ expect_e2((bool)$check($selected),'incomplete inspection');
 unlink($huge);
 file_put_contents($native,str_replace('RewriteEngine On',"  RewriteEngine\t On  ",$original));
 expect_e2(!$check($selected),'native spacing');
+foreach (["RewriteOptions InheritBefore", "RewriteOptions Inherit\nRewriteOptions Inherit",
+    "RewriteCond %{HTTP_ACCEPT} (image/webp|.*)\nRewriteCond %{REQUEST_FILENAME} -f\nRewriteRule \.(?:jpe?g|png)$ - [NC,L]"] as $line) {
+    file_put_contents($native,str_replace('RewriteEngine On',"RewriteEngine On\n".$line,$original));
+    expect_e2((bool)$check($selected),'unverified inheritance or custom Accept');
+}
 file_put_contents($native,str_replace('RewriteEngine On',"RewriteEngine On\nRewriteRule . /gate.php [L]",$original));
 expect_e2((bool)$check($selected),'dynamic rewrite inside vendor markers');
 file_put_contents($native,$original);

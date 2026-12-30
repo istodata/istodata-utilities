@@ -51,7 +51,16 @@ function iu_image_settings_error($plugin, $require_writer = true) {
     $cx = $plugin === IU_IMAGE_CX;
     $version = $cx ? '0.9.40' : '6.7.5';
     $file = WP_PLUGIN_DIR . '/' . $plugin;
-    if (!is_readable($file) || get_file_data($file, array('v'=>'Version'))['v'] !== $version) {
+    $installed = is_readable($file) ? get_file_data($file, array('v'=>'Version'))['v'] : '';
+    // Legacy writes and rollback retain their original contract. E2 also verifies
+    // the active loader, settings and actual blocks on both check and generation.
+    $verified = !$require_writer && !$cx ? ['6.7.5', '6.7.6'] : [$version];
+    if (!in_array($installed, $verified, true)) {
+        if (!$require_writer) {
+            return 'UNVERIFIED · Μη επαληθευμένη έκδοση. Ελεγμένες για τοπικό έλεγχο Ε2: ' .
+                ($cx ? 'CompressX ' : 'Converter for Media ') . implode(', ', $verified) .
+                '. Διατηρήστε private/BYPASS μέχρι να ελεγχθεί η έκδοση. Δεν απαιτείται υποβάθμιση.';
+        }
         return 'Απαιτείται ' . ($cx ? 'CompressX ' : 'Converter for Media ') . $version . '.';
     }
     if ($cx) {

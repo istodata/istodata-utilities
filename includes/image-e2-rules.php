@@ -4,6 +4,50 @@ defined('ABSPATH') || exit;
 require_once __DIR__ . '/image-e2-access.php';
 require_once __DIR__ . '/image-e2-delivery.php';
 
+// Every accepted condition must be false on the canonical HTTPS origin.
+// Compare literal tokens only. Never run a pattern from .htaccess.
+function iu_e2_canonical_conditions($conditions, $host) {
+    if (!$conditions || count($conditions) > 2) return false;
+    $https = $seenHost = false;
+    foreach ($conditions as $i => $line) {
+        // OR is valid only when another verified condition follows.
+        $canOr = $i === 0 && count($conditions) === 2;
+        if (in_array($line, ['%{HTTPS} !=on', '%{HTTPS} off', '%{HTTPS} ^off$'], true) ||
+            ($canOr && $line === '%{HTTPS} !=on [OR]')) {
+            if ($https) return false;
+            $https = true;
+            continue;
+        }
+        if ($seenHost || !preg_match('~^%\{HTTP_HOST\} (!?)\^([a-zA-Z0-9-]+(?:\\\\\.[a-zA-Z0-9-]+)+)\$(?: \[(NC|NC,OR|OR,NC)\])?$~D', $line, $m)) return false;
+        $flags = $m[3] ?? '';
+        if (!$canOr && strpos($flags, 'OR') !== false) return false;
+        $literal = strtolower(str_replace('\.', '.', $m[2]));
+        if ($m[1] === '!') {
+            if (!$flags || $literal !== $host) return false;
+        } elseif ($literal === $host || !filter_var($literal, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) return false;
+        $seenHost = true;
+    }
+    return true;
+}
+
+// AddHandler applies to intermediate extensions too. -ExecCGI can deny such
+// requests, so it is never sufficient on its own to prove disjointness.
+function iu_e2_cgi_disjoint($line, $targets) {
+    $parts = explode(' ', strtolower($line));
+    if (count($parts) < 3 || count($parts) > 34 || $parts[0] !== 'addhandler' || $parts[1] !== 'cgi-script') return false;
+    $tokens = iu_e2_script_tokens();
+    $known = array_merge($tokens, ['jsp','asp','htm','shtml']);
+    foreach (array_slice($parts, 2) as $extension) {
+        $token = substr($extension, 1);
+        if ($extension[0] !== '.' || !in_array($token, $known, true)) return false;
+        if ($targets['levels'] && !in_array($token, $tokens, true)) return false;
+        foreach ($targets['files'] as $file) {
+            if (in_array($token, array_slice(explode('.', basename($file)), 1), true)) return false;
+        }
+    }
+    return !empty($targets['files']) || !empty($targets['levels']);
+}
+
 // A condition can narrow a denial but is never evidence that a denial is harmless.
 // The ordinary front controller only handles missing files. A dynamic fallback is unsafe.
 function iu_e2_rewrite_safe($line, $conditions, $targets) {
@@ -13,15 +57,16 @@ function iu_e2_rewrite_safe($line, $conditions, $targets) {
     if ($m[2] === '-' && preg_match('~^\[E=(?:cache-control:no-(?:cache|autoflush)|noabort:1|HTTP_AUTHORIZATION:%\{HTTP:Authorization\})\]$~iD', $flags)) return true;
     // A vary-key annotation does not rewrite, grant access or set an eligibility TTL.
     if ($m[2] === '-' && preg_match('~^\[E=Cache-Control:vary=%\{ENV:[A-Za-z0-9_]+\}\+[a-zA-Z0-9_-]+\]$~iD', $flags)) return true;
-    // Canonical HTTPS redirect with unchanged URI, only for a different literal host or HTTP.
-    if ($pattern === '^' && $m[2] === untrailingslashit(home_url()) . '%{REQUEST_URI}' &&
-        strtoupper($flags) === '[R=301,L]' && end($conditions) === '%{HTTPS} !=on') {
-        if (count($conditions) === 1) return true;
-        if (count($conditions) === 2 &&
-            preg_match('~^%\{HTTP_HOST\} \^([a-zA-Z0-9-]+(?:\\\\\.[a-zA-Z0-9-]+)+)\$ \[NC,OR\]$~D', $conditions[0], $host)) {
-            return strcasecmp(str_replace('\.', '.', $host[1]), parse_url(home_url(), PHP_URL_HOST)) !== 0;
-        }
-    }
+    // No directory-local redirect exceptions. The root check includes sidecar paths.
+    if (!empty($targets['root']) && $pattern === '^' &&
+        $m[2] === 'https://' . $targets['host'] . '%{REQUEST_URI}' &&
+        in_array(strtoupper($flags), ['[R=301,L]', '[R=301,L,NE]', '[L,R=301]'], true) &&
+        iu_e2_canonical_conditions($conditions, $targets['host'])) return true;
+    if (!empty($targets['root']) && !$conditions && $m[2] === '-' && strtoupper($flags) === '[L]' &&
+        in_array($pattern, ['^\.well-known/acme-challenge/', '^\.well-known/pki-validation/',
+            '^\.well-known/(acme-challenge|pki-validation)/', '^\.well-known/(?:acme-challenge|pki-validation)/'], true)) return true;
+    // A skip or chain can change which following rules apply.
+    if (preg_match('~(?:\[|,)(?:S=|skip=|C[,\]]|chain[,\]]|N[,\]]|next[,\]])~i', $flags)) return false;
     if ($pattern === '.' && $m[2] === '/index.php' && strtoupper($flags) === '[L]' &&
         $conditions === ['%{REQUEST_FILENAME} !-f','%{REQUEST_FILENAME} !-d']) return true;
     return iu_e2_disjoint('rewrite', $pattern, $targets);
@@ -46,6 +91,7 @@ function iu_e2_inspect_rules($text, $targets, $slot, $cx, $report, $budget) {
     $block = [];
     $label = $cx ? 'CompressX' : 'Converter for Media';
     $lineNo = 0;
+    $pendingHandler = 0;
     $text = str_replace(["\r\n", "\r"], "\n", $text);
     for ($i = 0, $n = strlen($text); $i < $n; $i += $size + 1) {
         $size = strcspn($text, "\n", $i);
@@ -55,6 +101,10 @@ function iu_e2_inspect_rules($text, $targets, $slot, $cx, $report, $budget) {
         $line = trim(substr($text, $i, $size), " \t");
         if ($line === '') continue;
         if ($line[0] === '#') {
+            if (substr($line, -1) === '\\') {
+                $report($lineNo, 'Ασαφής συνέχεια σχολίου. Ελέγξτε την επόμενη οδηγία.');
+                return;
+            }
             if ($slot && preg_match('/^#\s*(BEGIN|END)\s+(.+)$/iD', $line, $m) && $m[2] === $label) {
                 if (strtoupper($m[1]) === 'BEGIN') {
                     if ($seen || $native || $stack || $conditions) $report($lineNo, 'Μη ασφαλής θέση native κανόνων.');
@@ -77,6 +127,11 @@ function iu_e2_inspect_rules($text, $targets, $slot, $cx, $report, $budget) {
         // Normalize spacing between tokens only, preserving quoted arguments.
         $line = preg_replace('/"[^"]*"(*SKIP)(*F)|[ \t]+/', ' ', $line);
         if (!is_string($line)) { $report($lineNo, 'Αδυναμία ανάλυσης.'); return; }
+        $paired = $pendingHandler && !$native && strcasecmp($line, 'Options -ExecCGI') === 0;
+        if ($pendingHandler && !$paired) {
+            $report($pendingHandler, 'AddHandler χωρίς άμεσο Options -ExecCGI στην ίδια εμβέλεια. Ελέγξτε τη σειρά χωρίς άρση προστασίας.');
+        }
+        $pendingHandler = 0;
         if ($native) {
             if (count($block) >= 512) { $report($lineNo, 'Υπερβολικά μεγάλο native block.'); return; }
             $block[] = $line;
@@ -111,18 +166,30 @@ function iu_e2_inspect_rules($text, $targets, $slot, $cx, $report, $budget) {
         }
         if (stripos($line, 'RewriteRule ') === 0) {
             if (!iu_e2_rewrite_safe($line, $conditions, $targets)) {
-                $report($lineNo, 'Ο κανόνας rewrite μπορεί να περιορίζει ή να αλλάζει την παράδοση εικόνων.');
+                $report($lineNo, 'RewriteRule · Πιθανή αλλαγή πρόσβασης ή παράδοσης. Ελέγξτε συνθήκες, host, διαδρομή και σειρά χωρίς άρση προστασίας.');
             }
             $conditions = [];
             continue;
         }
+        if ($conditions) {
+            $report($lineNo, 'Παρεμβάλλεται οδηγία μεταξύ RewriteCond και RewriteRule. Ελέγξτε τη σειρά.');
+        }
+        if ($paired) continue;
+        if ($slot === 2 && stripos($line, 'AddHandler cgi-script ') === 0) {
+            if (!iu_e2_cgi_disjoint($line, $targets)) {
+                $report($lineNo, 'AddHandler CGI · Πιθανή αντιστοίχιση επέκτασης σε εικόνα ή μελλοντικό αρχείο. Διατηρήστε την προστασία και δοκιμάστε Selected με ελεγμένα URL χωρίς πρόσθετους φακέλους.');
+            }
+            $pendingHandler = $lineNo;
+            continue;
+        }
         if (iu_e2_directive_safe($line)) continue;
         if (preg_match('~^(?:Require|Deny|Allow|Order|Satisfy|Auth\w*)\b~i', $line)) {
-            $report($lineNo, 'Περιορισμός πρόσβασης με πιθανή εφαρμογή σε εικόνες.');
+            $report($lineNo, 'Περιορισμός πρόσβασης σε πιθανό στόχο. Διατηρήστε την προστασία και περιορίστε την επιλογή σε δημόσιες διαδρομές.');
         } elseif (preg_match('~^Header\b~i', $line)) {
-            $report($lineNo, 'Μη επαληθευμένη μεταβολή headers ή πολιτικής cache.');
-        } else $report($lineNo, 'Άγνωστη οδηγία με πιθανή επίδραση στην επιλεγμένη περιοχή.');
+            $report($lineNo, 'Μη επαληθευμένη μεταβολή headers ή πολιτικής cache. Ελέγξτε private, Vary και διαφοροποίηση ανά χρήστη.');
+        } else $report($lineNo, 'Άγνωστη οδηγία με πιθανή επίδραση στην επιλεγμένη περιοχή. Ζητήστε έλεγχο της εμβέλειας πριν προχωρήσετε.');
     }
+    if ($pendingHandler) $report($pendingHandler, 'Ελλιπής προστασία CGI. Ελέγξτε το Options -ExecCGI.');
     if ($stack || $conditions || $native) $report($lineNo, 'Ελλιπής δομή κανόνων.');
     if ($slot && !$seen) $report(0, 'Λείπουν οι native κανόνες του optimizer.');
 }
