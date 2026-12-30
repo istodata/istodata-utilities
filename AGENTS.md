@@ -177,6 +177,24 @@ Prefer authenticated GitHub tooling (`gh` or the GitHub connector) when availabl
 
 Do not add hardcoded GitHub personal access tokens to the distributed plugin. Public GitHub release metadata and the `istodata-utilities.zip` asset should be accessible without authentication. If private release access is ever required, use a safer design such as an ISTODATA-owned update proxy or a per-site token stored outside the plugin package.
 
+### Product Documentation Update
+
+After verification and housekeeping for every official published release, include a short `PRODUCT DOCUMENTATION UPDATE` in the final internal release report. Report any outstanding verification or distribution problems. Exclude this section from public release notes and production ZIPs. Skip it for development iterations, test builds, drafts, interim checks and commits without a release. Existing documentation, changelog and approval requirements remain unchanged.
+
+Compare the release with the previous official published version using the diff, `CHANGELOG.md`, technical documentation and verification evidence. Give the version, publication date and GitHub release URL. Include only relevant findings.
+
+- Identify affected Kit modules and features. Separate Kit changes from Hosting Infrastructure and other projects.
+- Cover new, changed, removed, deprecated or legacy functionality, settings, defaults, runtime fallbacks, automatic behavior and side effects.
+- Describe changes to dependencies, integrations, compatibility (including backward compatibility), upgrade requirements, deactivation and rollback.
+- Report backlog status changes, new issues or limitations, remaining checks and relevant documentation or evidence. Distinguish implemented, released, verified and pending external verification. Never mark an item resolved while required checks remain.
+- Use only confirmed Feature IDs and Backlog IDs, including for resolved items. Never invent or assign IDs. If unknown, name the feature or item and request Product Management mapping.
+
+State `Product documentation update required: YES` for any material change to the specification, feature lifecycle or backlog. Use `NO` only when evidence confirms no impact, such as behavior-preserving refactoring, file moves, typo fixes or tests that leave backlog status unchanged. For NO, give only the release identity, decision and brief reason, plus any outstanding release problems. If impact is unclear, state `Product Management review required` instead of guessing.
+
+Codex Development owns code, tests, `docs/`, `CHANGELOG.md`, release verification and this report. Product Management (ChatGPT project `ISTODATA - Core`, conversation `ISTODATA Kit | Product Management & Roadmap`) owns the [ISTODATA | Kit Product Specification & Roadmap](https://docs.google.com/document/d/1uHXdc-En8ZSg7tR5rE1nFYtbkYXMU_0Dtq0F1AODup4/edit), IDs, feature evaluation, product decisions, roadmap, priorities and approval of standards and policy changes.
+
+Do not automatically edit the central document, WordPress Technical Standards, Migration SOP or company policies. Keep the handoff in the report without separate files, databases, automations or integrations. Document access is optional and this handoff adds no release approval gate.
+
 ## Verification
 
 - `includes/elementor-compatibility.php` is the single source of explicitly accepted Elementor/Pro version pairs and separate tested evidence for Atomic Interactions and Fragment Cache. Runtime guards, adapters, advisory notices and settings UI must consume it; never add independent version rules in PHP/JS, an open-ended range or a filter that widens support. The registry accepts exact versions and finite, feature-specific stable patch ranges; known-bad declarations take precedence. Ranges do not imply individual testing.
